@@ -1,7 +1,9 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import org.jetbrains.changelog.Changelog
 import org.jetbrains.changelog.markdownToHTML
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.extensions.intellijPlatform
+import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 fun properties(key: String) = providers.gradleProperty(key)
@@ -14,6 +16,7 @@ plugins {
     alias(libs.plugins.changelog) // Gradle Changelog Plugin
     alias(libs.plugins.qodana) // Gradle Qodana Plugin
     alias(libs.plugins.kover) // Gradle Kover Plugin
+    alias(libs.plugins.shadow) // Relocates the bundled Jackson into the plugin jar
 }
 
 group = properties("pluginGroup").get()
@@ -40,7 +43,23 @@ repositories {
     }
 }
 
+// Jackson 2 (core, databind, annotations and the Kotlin module), bundled in the plugin jar under
+// com.github.dineug.erdeditorintellijplugin.jackson by relocatedJar below. 2026.3 took the platform's
+// Jackson 2 off the class path a plugin sees, and the module dependency that brings it back makes
+// 2025.2 (no such module) and 2026.2 (internal modules) refuse to load the plugin. Kotlin itself, the
+// Kotlin module's kotlin-reflect included, stays the platform's, which loads it for every plugin.
+val bundledJackson: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    exclude(group = "org.jetbrains.kotlin")
+}
+configurations {
+    compileOnly { extendsFrom(bundledJackson) }
+}
+
 dependencies {
+    bundledJackson(libs.jackson.databind)
+    bundledJackson(libs.jackson.module.kotlin)
+
     // Plain JVM unit tests only - the JCEF-dependent parts of the plugin cannot run headless,
     // so no IntelliJ test framework is pulled in.
     testImplementation(libs.junit)
@@ -276,6 +295,49 @@ tasks {
         dependsOn(verifyWebviewAssets)
     }
 
+    // The plugin jar: composedJar's classes and resources with bundledJackson merged in and every
+    // com.fasterxml.jackson name, in the bundled classes and in the plugin's own, moved under the
+    // plugin's package, so no copy the platform loads can shadow or meet it. Every sandbox but the test
+    // ones, and so buildPlugin's zip and verifyPlugin, takes it in place of composedJar's.
+    val relocatedJar = register<ShadowJar>("relocatedJar") {
+        group = "build"
+        description = "Builds the plugin jar with Jackson 2 bundled and relocated."
+
+        val composedJar = named<org.gradle.jvm.tasks.Jar>("composedJar")
+        dependsOn(composedJar)
+        from(composedJar.map { zipTree(it.archiveFile) })
+        // ShadowJar writes a manifest of its own; this keeps the attributes composedJar's carries.
+        manifest.from(composedJar.get().manifest)
+        configurations = listOf(bundledJackson)
+        // composedJar's own name, in a folder of its own, so the zip's lib/ reads as it always has.
+        archiveClassifier = ""
+        destinationDirectory = layout.buildDirectory.dir("relocated")
+        relocate("com.fasterxml.jackson", "com.github.dineug.erdeditorintellijplugin.jackson")
+        mergeServiceFiles()
+        // Each Jackson jar's NOTICE, jackson-core's and the Kotlin module's beside databind's. Shadow
+        // drops a duplicate path before a transformer sees it, so NOTICE alone is let through.
+        append("META-INF/NOTICE")
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+        filesNotMatching("META-INF/NOTICE") { duplicatesStrategy = DuplicatesStrategy.EXCLUDE }
+        // The Java module descriptors, which name the old packages, the Maven metadata and the
+        // multi-release overlays: relocated, the Plugin Verifier found jackson-core's (its fast
+        // number parser) referencing fields their base classes lack, 30 problems at both ends.
+        exclude("module-info.class", "META-INF/versions/**", "META-INF/maven/**")
+    }
+
+    // The default shadowJar would bundle the runtime class path, which holds nothing to ship.
+    shadowJar {
+        enabled = false
+    }
+
+    // Not the test sandboxes: their jar joins the unit tests' class path, where the relocated classes
+    // would stand before the compiled ones the tests call with the platform's Jackson types.
+    withType<PrepareSandboxTask>().configureEach {
+        if (!name.contains("Test")) {
+            pluginJar = relocatedJar.flatMap { it.archiveFile }
+        }
+    }
+
     wrapper {
         gradleVersion = properties("gradleVersion").get()
     }
@@ -285,6 +347,10 @@ tasks {
         systemProperty("erd.hub.wireCorpus", file(hubCorpora[0]).absolutePath)
         systemProperty("erd.hub.hostCorpus", file(hubCorpora[1]).absolutePath)
         systemProperty("erd.hub.mainSources", file("src/main/kotlin").absolutePath)
+        // PluginJarTest loads the shipped jar, relocated Jackson and all, beside no Jackson of the platform's.
+        val pluginJar = relocatedJar.flatMap { it.archiveFile }
+        inputs.file(pluginJar).withPropertyName("pluginJar").withPathSensitivity(PathSensitivity.NONE)
+        jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Derd.pluginJar=${pluginJar.get().asFile.absolutePath}") }
         // HubImportsTest reads the hub's sources: an unused import changes no class file.
         inputs.dir("src/main/kotlin/com/github/dineug/erdeditorintellijplugin/hub")
             .withPropertyName("hubSources").withPathSensitivity(PathSensitivity.RELATIVE)

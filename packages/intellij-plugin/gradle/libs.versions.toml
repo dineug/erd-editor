@@ -1,6 +1,8 @@
 [versions]
 # libraries
 junit = "4.13.2"
+# The Jackson 2 every IDE from the 252 floor to 262 ships, bundled relocated (build.gradle.kts).
+jackson = "2.19.0"
 
 # plugins
 kotlin = "2.3.21"
@@ -8,11 +10,16 @@ changelog = "2.5.0"
 intelliJPlatform = "2.18.1"
 qodana = "2026.2.0"
 kover = "0.9.9"
+# 9.5.0 and later need Gradle 9.2; gradleVersion is 9.1.0.
+shadow = "9.4.3"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+jackson-databind = { group = "com.fasterxml.jackson.core", name = "jackson-databind", version.ref = "jackson" }
+jackson-module-kotlin = { group = "com.fasterxml.jackson.module", name = "jackson-module-kotlin", version.ref = "jackson" }
 
 [plugins]
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
 changelog = { id = "org.jetbrains.changelog", version.ref = "changelog" }
 intelliJPlatform = { id = "org.jetbrains.intellij.platform", version.ref = "intelliJPlatform" }
 kotlin = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
