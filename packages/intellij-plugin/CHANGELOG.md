@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-11
+
+### Fixed
+
+- In IntelliJ IDEA 2026.3 and the other 2026.3 IDEs, a diagram opens in the editor again instead of
+  an empty tab.
+
 ## [1.3.1] - 2026-11-26
 
 ### Added
