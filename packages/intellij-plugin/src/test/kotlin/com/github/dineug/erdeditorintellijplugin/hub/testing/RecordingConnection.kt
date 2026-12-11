@@ -1,9 +1,9 @@
 package com.github.dineug.erdeditorintellijplugin.hub.testing
 
-import com.fasterxml.jackson.databind.node.ArrayNode
 import com.github.dineug.erdeditorintellijplugin.hub.HubJson
 import com.github.dineug.erdeditorintellijplugin.hub.server.HubConnection
 import com.github.dineug.erdeditorintellijplugin.hub.server.HubNotification
+import tools.jackson.databind.node.ArrayNode
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 

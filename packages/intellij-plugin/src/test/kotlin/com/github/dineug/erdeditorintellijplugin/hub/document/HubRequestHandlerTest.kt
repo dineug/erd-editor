@@ -117,7 +117,7 @@ class HubRequestHandlerTest {
         h.ide.erdFiles = listOf("$UNTRUSTED/b.erd")
 
         val documents = h.call { listDocuments(HubJson.nodes.objectNode(), RecordingConnection()) }
-            .result.get("documents").map { it.get("path").textValue() to it.get("readonly").booleanValue() }
+            .result.get("documents").values().map { it.get("path").stringValue() to it.get("readonly").booleanValue() }
 
         assertEquals(
             listOf(

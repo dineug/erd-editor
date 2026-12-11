@@ -222,7 +222,7 @@ class DocumentRegistryTest {
         val joined = h.join(A, RecordingConnection())
 
         assertEquals(listOf("{\"runtime\":1}"), second.view.initialValues)
-        assertEquals("{\"runtime\":1}", joined.get("initialValue").textValue())
+        assertEquals("{\"runtime\":1}", joined.get("initialValue").stringValue())
         assertEquals("{\"stored\":1}", h.entry(A).content)
         assertEquals("{\"first\":1}", h.onRegistry { entryAt(A).lastWritten })
     }
@@ -475,7 +475,7 @@ class DocumentRegistryTest {
         assertFalse(joining.isCompleted)
         h.save(opened, "{\"mirror\":2}")
 
-        assertEquals("{\"mirror\":2}", joining.get().result.get("initialValue").textValue())
+        assertEquals("{\"mirror\":2}", joining.get().result.get("initialValue").stringValue())
     }
 
     @Test
@@ -495,7 +495,7 @@ class DocumentRegistryTest {
         h.clock.advance(DOCUMENT_TIMINGS.joinQuietCapMs + 1.0)
         hold.release()
 
-        assertEquals("{\"mirror\":1}", joining.get().result.get("initialValue").textValue())
+        assertEquals("{\"mirror\":1}", joining.get().result.get("initialValue").stringValue())
     }
 
     @Test
@@ -1174,7 +1174,7 @@ class DocumentRegistryTest {
         assertFalse(h.onRegistry { isDirty(entry) })
         assertEquals(
             "{ \"older\": \"bytes\" }",
-            h.join(A, RecordingConnection()).get("initialValue").textValue()
+            h.join(A, RecordingConnection()).get("initialValue").stringValue()
         )
     }
 

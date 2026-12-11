@@ -1,6 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.editor
 
-import com.fasterxml.jackson.databind.node.ArrayNode
 import com.github.dineug.erdeditorintellijplugin.agents.AgentHubService
 import com.github.dineug.erdeditorintellijplugin.hub.document.DocumentFile
 import com.github.dineug.erdeditorintellijplugin.hub.document.DocumentRegistry
@@ -28,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
+import tools.jackson.databind.node.ArrayNode
 import java.awt.BorderLayout
 import java.beans.PropertyChangeListener
 import java.io.IOException

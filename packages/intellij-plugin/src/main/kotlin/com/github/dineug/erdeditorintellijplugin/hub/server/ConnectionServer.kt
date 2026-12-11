@@ -1,8 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.hub.server
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.github.dineug.erdeditorintellijplugin.hub.FrameDecoder
 import com.github.dineug.erdeditorintellijplugin.hub.FrameException
 import com.github.dineug.erdeditorintellijplugin.hub.HUB_PROTOCOL_VERSION
@@ -19,6 +16,9 @@ import com.github.dineug.erdeditorintellijplugin.hub.transport.HubChannel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.CompletableFuture
@@ -260,21 +260,21 @@ class ServedConnection internal constructor(private val channel: HubChannel, pri
      * reads as 0 and a client that is no string as the empty name. The token is checked as it stands.
      */
     private fun helloOf(frame: JsonNode): Hello? {
-        if (!HubJson.isRecord(frame) || frame.get("method")?.textValue() != HELLO) return null
+        if (!HubJson.isRecord(frame) || frame.get("method")?.takeIf(JsonNode::isString)?.stringValue() != HELLO) return null
         val id = frame.get("id")?.takeIf(HubJson::isJsInteger) ?: return null
         val params = frame.get("params")?.takeIf(HubJson::isRecord)
         return Hello(
-            id = id.asDouble(),
+            id = HubJson.numberOf(id),
             token = params?.get("token"),
-            protocolVersion = params?.get("protocolVersion")?.takeIf(JsonNode::isNumber)?.asDouble() ?: 0.0,
-            client = params?.get("client")?.takeIf(JsonNode::isTextual)?.textValue() ?: "",
+            protocolVersion = params?.get("protocolVersion")?.takeIf(JsonNode::isNumber)?.let(HubJson::numberOf) ?: 0.0,
+            client = params?.get("client")?.takeIf(JsonNode::isString)?.stringValue() ?: "",
         )
     }
 
     /** Constant time over the bytes, so how long a refusal takes leaks no prefix of the token. */
     private fun tokenMatches(token: JsonNode?): Boolean =
-        token != null && token.isTextual &&
-            MessageDigest.isEqual(token.textValue().toByteArray(Charsets.UTF_8), options.token.toByteArray(Charsets.UTF_8))
+        token != null && token.isString &&
+            MessageDigest.isEqual(token.stringValue().toByteArray(Charsets.UTF_8), options.token.toByteArray(Charsets.UTF_8))
 
     /** The refusal goes out, then the stream ends gracefully rather than being destroyed. */
     private fun refuseHello(json: String) {
@@ -293,17 +293,17 @@ class ServedConnection internal constructor(private val channel: HubChannel, pri
      */
     private suspend fun route(frame: JsonNode, peer: Peer) {
         val fields = frame.takeIf(HubJson::isRecord)
-        val method = fields?.get("method")?.takeIf(JsonNode::isTextual)?.textValue() ?: ""
+        val method = fields?.get("method")?.takeIf(JsonNode::isString)?.stringValue() ?: ""
         val params = fields?.get("params")?.takeIf(HubJson::isRecord) as ObjectNode? ?: HubJson.nodes.objectNode()
         val id = fields?.get("id")
         if (!HubJson.isJsInteger(id)) {
             later { log.warn("ignored a ${HubJson.quote(method)} frame without an id: a peer sends requests only") }
             return
         }
-        val requestId = id!!.asDouble()
+        val requestId = HubJson.numberOf(id!!)
         val routed = HubMethod.routed(method)
         // listDocuments is never authorized, whatever it carries.
-        val path = params.get("path")?.takeIf { routed?.carriesPath == true && it.isTextual }?.textValue()
+        val path = params.get("path")?.takeIf { routed?.carriesPath == true && it.isString }?.stringValue()
         val actions = params.get("actions") as? ArrayNode
         val problem = when {
             routed == null -> HubTexts.noMethod(method)
@@ -373,7 +373,7 @@ class ServedConnection internal constructor(private val channel: HubChannel, pri
                 OpenParams(
                     path = real!!,
                     create = HubJson.isTruthy(params.get("create")),
-                    initialValue = params.get("initialValue")?.takeIf(JsonNode::isTextual)?.textValue(),
+                    initialValue = params.get("initialValue")?.takeIf(JsonNode::isString)?.stringValue(),
                 ),
                 peer,
             )

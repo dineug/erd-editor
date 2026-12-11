@@ -1,8 +1,8 @@
 package com.github.dineug.erdeditorintellijplugin.hub.testing
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.github.dineug.erdeditorintellijplugin.hub.HubJson
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ObjectNode
 import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
@@ -20,9 +20,9 @@ import java.util.concurrent.atomic.AtomicInteger
 class McpClient private constructor(private val process: Process) : AutoCloseable {
     /** A tool call's answer: its text blocks, the JSON of the first, and the notes of any block. */
     class ToolResult(val isError: Boolean, val text: String, val json: JsonNode?, val notes: List<String>) {
-        val mode: String? get() = json?.get("mode")?.textValue()
-        val errorCode: String? get() = json?.path("error")?.get("code")?.textValue()
-        val errorMessage: String? get() = json?.path("error")?.get("message")?.textValue()
+        val mode: String? get() = json?.get("mode")?.stringValue()
+        val errorCode: String? get() = json?.path("error")?.get("code")?.stringValue()
+        val errorMessage: String? get() = json?.path("error")?.get("message")?.stringValue()
 
         override fun toString(): String = text + if (notes.isEmpty()) "" else " notes=$notes"
     }
@@ -54,8 +54,8 @@ class McpClient private constructor(private val process: Process) : AutoCloseabl
     fun initialize(clientName: String): JsonNode {
         val params = HubJson.nodes.objectNode()
             .put("protocolVersion", PROTOCOL_VERSION)
-            .set<ObjectNode>("capabilities", HubJson.nodes.objectNode())
-            .set<ObjectNode>("clientInfo", HubJson.nodes.objectNode().put("name", clientName).put("version", "0"))
+            .set("capabilities", HubJson.nodes.objectNode())
+            .set("clientInfo", HubJson.nodes.objectNode().put("name", clientName).put("version", "0"))
         val result = request("initialize", params, CALL_TIMEOUT_MS)
         write(HubJson.nodes.objectNode().put("jsonrpc", "2.0").put("method", "notifications/initialized"))
         return result
@@ -63,16 +63,16 @@ class McpClient private constructor(private val process: Process) : AutoCloseabl
 
     /** Every tool's input schema by name, as tools/list gives them; read once. */
     fun tools(): Map<String, JsonNode> = schemas ?: request("tools/list", HubJson.nodes.objectNode(), CALL_TIMEOUT_MS)
-        .path("tools").associate { it.path("name").asText() to it.path("inputSchema") }
+        .path("tools").associate { it.path("name").asString() to it.path("inputSchema") }
         .also { schemas = it }
 
     /** Calls a tool with string or boolean arguments, each one its schema declares, its required ones all given. */
     fun call(name: String, arguments: Map<String, Any>, timeoutMs: Long = CALL_TIMEOUT_MS): ToolResult {
         val schema = checkNotNull(tools()[name]) { "the server lists no tool $name" }
-        val declared = schema.path("properties").fieldNames().asSequence().toSet()
+        val declared = schema.path("properties").propertyNames().toSet()
         val undeclared = arguments.keys - declared
         check(undeclared.isEmpty()) { "$name declares no argument $undeclared, only $declared" }
-        val missing = schema.path("required").map(JsonNode::asText).toSet() - arguments.keys
+        val missing = schema.path("required").values().map(JsonNode::asString).toSet() - arguments.keys
         check(missing.isEmpty()) { "$name requires $missing" }
 
         val args = HubJson.nodes.objectNode()
@@ -83,15 +83,15 @@ class McpClient private constructor(private val process: Process) : AutoCloseabl
                 else -> throw IllegalArgumentException("$key is neither a string nor a boolean: $value")
             }
         }
-        val params = HubJson.nodes.objectNode().put("name", name).set<ObjectNode>("arguments", args)
+        val params = HubJson.nodes.objectNode().put("name", name).set("arguments", args)
         val result = request("tools/call", params, timeoutMs)
-        val blocks = result.path("content").map { it.path("text").asText() }
+        val blocks = result.path("content").values().map { it.path("text").asString() }
         val parsed = blocks.map { runCatching { HubJson.parse(it) }.getOrNull() }
         return ToolResult(
             isError = result.path("isError").asBoolean(false),
             text = blocks.joinToString("\n"),
             json = parsed.firstOrNull(),
-            notes = parsed.flatMap { block -> block?.get("notes")?.map(JsonNode::asText).orEmpty() },
+            notes = parsed.flatMap { block -> block?.get("notes")?.values()?.map(JsonNode::asString).orEmpty() },
         )
     }
 
@@ -104,7 +104,7 @@ class McpClient private constructor(private val process: Process) : AutoCloseabl
     private fun request(method: String, params: ObjectNode, timeoutMs: Long): JsonNode {
         val id = ids.incrementAndGet()
         val answer = CompletableFuture<JsonNode>().also { pending[id] = it }
-        write(HubJson.nodes.objectNode().put("jsonrpc", "2.0").put("id", id).put("method", method).set<ObjectNode>("params", params))
+        write(HubJson.nodes.objectNode().put("jsonrpc", "2.0").put("id", id).put("method", method).set("params", params))
         val response = try {
             answer.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {

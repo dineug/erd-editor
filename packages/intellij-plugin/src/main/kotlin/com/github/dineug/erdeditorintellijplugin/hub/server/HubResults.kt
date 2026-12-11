@@ -1,10 +1,10 @@
 package com.github.dineug.erdeditorintellijplugin.hub.server
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.github.dineug.erdeditorintellijplugin.hub.HUB_PROTOCOL_VERSION
 import com.github.dineug.erdeditorintellijplugin.hub.HubErrorCode
 import com.github.dineug.erdeditorintellijplugin.hub.HubJson
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ObjectNode
 
 /**
  * Every result, response and notification the hub writes, keys in the order of packages/agent-hub's
@@ -70,7 +70,7 @@ object HubResults {
     fun notification(notification: HubNotification): String {
         val params = nodes.objectNode().put("path", notification.path)
         val method = when (notification) {
-            is HubNotification.Actions -> "actions".also { params.set<JsonNode>("actions", notification.actions) }
+            is HubNotification.Actions -> "actions".also { params.set("actions", notification.actions) }
             is HubNotification.DocumentClosed -> "documentClosed"
         }
         return "{\"method\":" + HubJson.quote(method) + ",\"params\":" + HubJson.stringify(params) + "}"

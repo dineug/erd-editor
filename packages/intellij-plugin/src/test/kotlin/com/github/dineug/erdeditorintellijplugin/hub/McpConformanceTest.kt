@@ -1,7 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.hub
 
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.github.dineug.erdeditorintellijplugin.hub.document.DocumentFile
 import com.github.dineug.erdeditorintellijplugin.hub.document.DocumentRules
 import com.github.dineug.erdeditorintellijplugin.hub.document.HubView
@@ -32,6 +30,8 @@ import org.junit.Test
 import org.junit.rules.TestWatcher
 import org.junit.rules.Timeout
 import org.junit.runner.Description
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -129,13 +129,13 @@ class McpConformanceTest {
         assertEquals(listOf<Pair<String, DocumentFile?>>(a to null), ide.openCalls)
         val viewA = editors.view(a)
         val created = Files.readString(Path.of(a))
-        assertEquals("3.0.0", HubJson.parse(created).path("version").asText())
+        assertEquals("3.0.0", HubJson.parse(created).path("version").asString())
         assertEquals(listOf(created), viewA.page.initialValues)
 
         // 4. An edit reaches the page after its initial value.
         val added = mcp.ok("erd_add_table", mapOf("path" to "a.erd.json"))
         assertEquals(added.text, "live", added.mode)
-        val tableId = added.json?.path("createdIds")?.path(0)?.asText().orEmpty()
+        val tableId = added.json?.path("createdIds")?.path(0)?.asString().orEmpty()
         val events = viewA.page.events
         assertTrue(events.toString(), events.first() is FakeView.Event.Initial)
         assertTrue(
@@ -159,7 +159,7 @@ class McpConformanceTest {
 
         // 7. A document no editor holds is joined from the file, and tracked.
         val readC = mcp.ok("erd_read", mapOf("path" to "c.erd.json", "format" to "json"))
-        assertEquals(readC.text, "3.0.0", readC.json?.path("version")?.asText())
+        assertEquals(readC.text, "3.0.0", readC.json?.path("version")?.asString())
         val watcher = joinedPeer(env, c)
 
         // 8. The untrusted root: read, never changed.
@@ -312,10 +312,10 @@ class McpConformanceTest {
     }
 
     private fun readonlyIn(listed: McpClient.ToolResult, path: String): Boolean? =
-        listed.json?.path("documents")?.firstOrNull { it.path("path").asText() == path }?.path("readonly")?.asBoolean()
+        listed.json?.path("documents")?.firstOrNull { it.path("path").asString() == path }?.path("readonly")?.asBoolean()
 
     private fun tableIds(listed: McpClient.ToolResult): List<String> =
-        listed.json?.path("tables")?.map { it.path("id").asText() }.orEmpty()
+        listed.json?.path("tables")?.values()?.map { it.path("id").asString() }.orEmpty()
 
     /**
      * The ERD editors the fake IDE opens, as ErdEditor readies one: register and add the view, then

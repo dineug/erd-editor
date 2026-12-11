@@ -1,6 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.editor
 
-import com.fasterxml.jackson.databind.JsonNode
 import com.github.dineug.erdeditorintellijplugin.settings.ErdEditorAppSettings
 import com.intellij.openapi.diagnostic.Logger
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import tools.jackson.databind.JsonNode
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -27,7 +27,7 @@ class WebviewBridgeCommandTest {
     private val mapper = WebviewScripts.mapper
 
     private fun typeOf(command: WebviewBridgeCommand): String =
-        mapper.readTree(mapper.writeValueAsString(command)).get("type").asText()
+        mapper.readTree(mapper.writeValueAsString(command)).get("type").asString()
 
     private fun saveValue(value: String) =
         """{"type":"hostSaveValueCommand","payload":{"value":"$value"}}"""
@@ -145,7 +145,7 @@ class WebviewBridgeCommandTest {
                 WebviewBridgeCommand.ImportFile(WebviewImportFileCommandPayload("json", "set", "{}", "append"))
             )
         ).get("payload")
-        assertEquals("append", append.get("mode").asText())
+        assertEquals("append", append.get("mode").asString())
 
         val replace = mapper.readTree(
             mapper.writeValueAsString(
@@ -283,9 +283,9 @@ class WebviewBridgeCommandTest {
         )
 
         val payload = json.get("payload")
-        assertEquals("graphql", payload.get("type").asText())
-        assertEquals("set", payload.get("op").asText())
-        assertEquals("type User { id: ID! }", payload.get("value").asText())
+        assertEquals("graphql", payload.get("type").asString())
+        assertEquals("set", payload.get("op").asString())
+        assertEquals("type User { id: ID! }", payload.get("value").asString())
     }
 
     @Test
@@ -353,8 +353,8 @@ class WebviewBridgeCommandTest {
             )
         ).get("payload")
 
-        assertEquals("auto", payload.get("appearance").asText())
-        assertEquals("light", payload.get("systemAppearance").asText())
+        assertEquals("auto", payload.get("appearance").asString())
+        assertEquals("light", payload.get("systemAppearance").asString())
     }
 
     @Test
@@ -411,13 +411,13 @@ class WebviewBridgeCommandTest {
         val payload = mapper.readTree(
             mapper.writeValueAsString(WebviewBridgeCommand.UpdateLocale(WebviewUpdateLocaleCommandPayload("auto", "ko")))
         ).get("payload")
-        assertEquals("auto", payload.get("locale").asText())
-        assertEquals("ko", payload.get("systemLocale").asText())
+        assertEquals("auto", payload.get("locale").asString())
+        assertEquals("ko", payload.get("systemLocale").asString())
 
         val named = mapper.readTree(
             mapper.writeValueAsString(WebviewBridgeCommand.UpdateLocale(WebviewUpdateLocaleCommandPayload("ar-SA")))
         ).get("payload")
-        assertEquals("ar-SA", named.get("locale").asText())
+        assertEquals("ar-SA", named.get("locale").asString())
         assertFalse("NON_NULL inclusion must drop an absent systemLocale", named.has("systemLocale"))
     }
 }

@@ -1,10 +1,13 @@
 package com.github.dineug.erdeditorintellijplugin.editor
 
 import com.fasterxml.jackson.annotation.JsonInclude
-import com.fasterxml.jackson.core.StreamReadConstraints
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import tools.jackson.core.StreamReadConstraints
+import tools.jackson.core.StreamWriteConstraints
+import tools.jackson.core.json.JsonFactory
+import tools.jackson.databind.DeserializationFeature
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.kotlinModule
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -17,15 +20,22 @@ object WebviewScripts {
     const val DOMAIN = "erd-editor-jetbrains-plugin"
     const val PLUGIN_URL = "https://$DOMAIN/index.html"
 
-    val mapper = jacksonObjectMapper().apply {
-        configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-        setSerializationInclusion(JsonInclude.Include.NON_NULL)
-        // A save carries the whole document as one string, and Jackson refuses a string longer than
-        // 20,000,000 characters by default: the save of a diagram that large was dropped.
-        factory.setStreamReadConstraints(
-            StreamReadConstraints.builder().maxStringLength(Int.MAX_VALUE).build()
-        )
-    }
+    // Jackson 2's defaults, which the bridge was written against: Jackson 3 sorts properties,
+    // escapes '/', refuses null for a primitive and nests 500 deep, not 1000. A save carries the
+    // whole document as one string, which Jackson caps at 100,000,000 characters by default.
+    val mapper: JsonMapper = JsonMapper.builder(
+        JsonFactory.builderWithJackson2Defaults()
+            .streamReadConstraints(
+                StreamReadConstraints.builder().maxStringLength(Int.MAX_VALUE).maxNestingDepth(1000).build()
+            )
+            .streamWriteConstraints(StreamWriteConstraints.builder().maxNestingDepth(1000).build())
+            .build()
+    )
+        .configureForJackson2()
+        .addModule(kotlinModule())
+        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        .changeDefaultPropertyInclusion { JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, JsonInclude.Include.NON_NULL) }
+        .build()
 
     /**
      * Builds the `window.postMessage` call, embedding [json] as a JS *string literal*.

@@ -1,8 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.hub
 
-import com.fasterxml.jackson.core.StreamReadFeature
-import com.fasterxml.jackson.databind.node.BigIntegerNode
-import com.fasterxml.jackson.databind.node.DoubleNode
 import com.github.dineug.erdeditorintellijplugin.hub.testing.Corpus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +8,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import tools.jackson.core.StreamReadFeature
+import tools.jackson.databind.node.BigIntegerNode
+import tools.jackson.databind.node.DoubleNode
 import java.math.BigInteger
 import kotlin.random.Random
 
@@ -26,7 +26,7 @@ class HubJsonTest {
     @Test
     fun `parses what JSON parse accepts`() {
         assertEquals(1, HubJson.parse("1").intValue())
-        assertEquals("s", HubJson.parse("\"s\"").textValue())
+        assertEquals("s", HubJson.parse("\"s\"").stringValue())
         assertTrue(HubJson.parse("null").isNull)
         assertTrue(HubJson.parse(" \t\r\n{\"a\":[1,2]} \r\n").isObject)
         assertEquals(1.0, HubJson.parse("1.0").asDouble(), 0.0)
@@ -66,7 +66,7 @@ class HubJsonTest {
     fun `parses a string longer than twenty million characters`() {
         val text = "x".repeat(21_000_000)
         val node = HubJson.parse("{\"actions\":[{\"type\":\"memo.add\",\"payload\":{\"value\":\"$text\"}}]}")
-        assertEquals(21_000_000, node["actions"][0]["payload"]["value"].textValue().length)
+        assertEquals(21_000_000, node["actions"][0]["payload"]["value"].stringValue().length)
     }
 
     @Test
@@ -216,7 +216,7 @@ class HubJsonTest {
     @Test
     fun `reads a lone surrogate escape and writes it back escaped`() {
         val node = HubJson.parse("\"\\udc00\"")
-        assertEquals("\udc00", node.textValue())
+        assertEquals("\udc00", node.stringValue())
         assertEquals("\"\\udc00\"", HubJson.stringify(node))
         assertNull(HubJson.parse("{}").get("missing"))
     }

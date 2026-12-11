@@ -1,6 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.hub.transport
 
-import com.fasterxml.jackson.databind.JsonNode
 import com.github.dineug.erdeditorintellijplugin.hub.FrameDecoder
 import com.github.dineug.erdeditorintellijplugin.hub.HubPlatform
 import com.github.dineug.erdeditorintellijplugin.hub.LockPaths
@@ -20,6 +19,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
+import tools.jackson.databind.JsonNode
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.BindException
@@ -157,7 +157,7 @@ class UnixSocketTransportTest {
         peer.sendRaw(line.copyOfRange(2, line.size))
         val values = mutableListOf<JsonNode>()
         while (values.isEmpty()) values += decoder.feed(buffer, 0, hub.read(buffer))
-        assertEquals(listOf("한"), values.map(JsonNode::textValue))
+        assertEquals(listOf("한"), values.map(JsonNode::stringValue))
 
         hub.write("ok\n".toByteArray())
         assertEquals(listOf("ok"), peer.receiveFrames(1))

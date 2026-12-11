@@ -1,6 +1,6 @@
 package com.github.dineug.erdeditorintellijplugin.hub.document
 
-import com.fasterxml.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ArrayNode
 
 /** A local file an ERD editor shows; identity-stable through renames (VirtualFile in production). */
 interface DocumentFile {

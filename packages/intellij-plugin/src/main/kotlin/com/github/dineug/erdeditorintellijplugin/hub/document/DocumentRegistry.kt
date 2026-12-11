@@ -1,8 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.hub.document
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.github.dineug.erdeditorintellijplugin.hub.AuthScope
 import com.github.dineug.erdeditorintellijplugin.hub.Authz
 import com.github.dineug.erdeditorintellijplugin.hub.HubClock
@@ -23,6 +20,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import java.nio.file.NoSuchFileException
 import java.util.Collections
 import java.util.IdentityHashMap

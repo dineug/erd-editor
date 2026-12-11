@@ -1,6 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.hub.server
 
-import com.fasterxml.jackson.databind.JsonNode
 import com.github.dineug.erdeditorintellijplugin.hub.HubErrorCode
 import com.github.dineug.erdeditorintellijplugin.hub.HubJson
 import com.github.dineug.erdeditorintellijplugin.hub.HubMethod
@@ -21,6 +20,7 @@ import org.junit.Test
 import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+import tools.jackson.databind.JsonNode
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -84,7 +84,7 @@ class ConnectionScenarioTest(private val scenario: ServerScenario) {
     /** answers[method], with openDocument's path first, the one the handler was handed. */
     private fun answerOf(method: HubMethod, params: Any) = if (method == HubMethod.OPEN_DOCUMENT) {
         HubJson.nodes.objectNode().put("path", (params as OpenParams).path).also {
-            it.setAll<JsonNode>(server.answers.getValue(method.wire))
+            it.setAll(server.answers.getValue(method.wire))
         }
     } else {
         server.answers.getValue(method.wire)

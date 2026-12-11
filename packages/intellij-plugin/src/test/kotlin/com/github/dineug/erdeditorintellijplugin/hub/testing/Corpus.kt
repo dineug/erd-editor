@@ -1,13 +1,13 @@
 package com.github.dineug.erdeditorintellijplugin.hub.testing
 
-import com.fasterxml.jackson.core.JsonFactory
-import com.fasterxml.jackson.core.StreamReadConstraints
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.github.dineug.erdeditorintellijplugin.hub.HubPlatform
 import com.github.dineug.erdeditorintellijplugin.hub.LockRecord
+import tools.jackson.core.StreamReadConstraints
+import tools.jackson.core.json.JsonFactory
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -30,11 +30,11 @@ object Corpus {
     }
 
     // Plain Jackson rather than HubJson, so the reader under test does not also read its own vectors.
-    private val mapper = ObjectMapper(
-        JsonFactory.builder()
+    private val mapper = JsonMapper.builder(
+        JsonFactory.builderWithJackson2Defaults()
             .streamReadConstraints(StreamReadConstraints.builder().maxStringLength(Int.MAX_VALUE).build())
             .build()
-    )
+    ).configureForJackson2().build()
 
     private fun read(property: String, fallback: String): JsonNode {
         val path = Path.of(System.getProperty(property) ?: fallback)
@@ -52,11 +52,11 @@ class WireCorpus(val root: JsonNode) {
     val errorCodes: List<String> = root.req("errorCodes").strings()
     val requestFrames: List<String> = root.req("frames").req("requests").strings()
     val toPeerFrames: List<String> = root.req("frames").req("toPeer").strings()
-    val encoderNormalization: List<EncoderCase> = root.req("encoderNormalization").map {
+    val encoderNormalization: List<EncoderCase> = root.req("encoderNormalization").values().map {
         EncoderCase(it.req("direction").str(), it.req("input"), it.req("output").str())
     }
     val framing: FramingCorpus = FramingCorpus(root.req("framing"))
-    val protocolMismatch: List<MismatchCase> = root.req("protocolMismatch").map {
+    val protocolMismatch: List<MismatchCase> = root.req("protocolMismatch").values().map {
         MismatchCase(it.req("hub").double(), it.req("client").double(), it.req("message").str())
     }
     val lock: LockCorpus = LockCorpus(root.req("lock"))
@@ -69,8 +69,8 @@ class WireCorpus(val root: JsonNode) {
 }
 
 class FramingCorpus(node: JsonNode) {
-    val encode: List<EncodeCase> = node.req("encode").map { EncodeCase(it.req("value"), it.req("hex").str()) }
-    val chunks: List<ChunkCase> = node.req("chunks").map { case ->
+    val encode: List<EncodeCase> = node.req("encode").values().map { EncodeCase(it.req("value"), it.req("hex").str()) }
+    val chunks: List<ChunkCase> = node.req("chunks").values().map { case ->
         ChunkCase(
             chunks = case.req("chunks").strings(),
             values = case.req("values").toList(),
@@ -82,7 +82,7 @@ class FramingCorpus(node: JsonNode) {
     val splitUtf8: SplitUtf8Case = node.req("splitUtf8").let {
         SplitUtf8Case(it.req("hex").str(), it.req("splitAfter").int(), it.req("value"))
     }
-    val blank: List<BlankCase> = node.req("blank").map { BlankCase(it.req("line").str(), it.req("blank").bool()) }
+    val blank: List<BlankCase> = node.req("blank").values().map { BlankCase(it.req("line").str(), it.req("blank").bool()) }
 
     /** hex is the frame encodeFrame writes of value, its newline included. */
     data class EncodeCase(val value: JsonNode, val hex: String)
@@ -105,26 +105,26 @@ class LockCorpus(node: JsonNode) {
     val fileMode: Int = node.req("fileMode").int()
 
     /** record is the corpus record as a LockRecord, the keys it lacks dropped; text is its exact bytes. */
-    val serialize: List<SerializeCase> = node.req("serialize").map {
+    val serialize: List<SerializeCase> = node.req("serialize").values().map {
         SerializeCase(it.req("record"), lockRecord(it.req("record")), it.req("text").str())
     }
     val parseNull: List<String> = node.req("parseNull").strings()
-    val parseOk: List<ParseOkCase> = node.req("parseOk").map {
+    val parseOk: List<ParseOkCase> = node.req("parseOk").values().map {
         ParseOkCase(it.req("raw").str(), lockRecord(it.req("record")))
     }
-    val lockDirPath: List<LockDirCase> = node.req("lockDirPath").map {
+    val lockDirPath: List<LockDirCase> = node.req("lockDirPath").values().map {
         LockDirCase(it.req("home").str(), it.req("dir").str())
     }
-    val lockFilePath: List<LockFileCase> = node.req("lockFilePath").map {
+    val lockFilePath: List<LockFileCase> = node.req("lockFilePath").values().map {
         LockFileCase(it.req("home").str(), it.req("pid").long(), it.req("path").str())
     }
-    val lockFilePid: List<LockFilePidCase> = node.req("lockFilePid").map {
+    val lockFilePid: List<LockFilePidCase> = node.req("lockFilePid").values().map {
         LockFilePidCase(it.req("name").str(), it.req("pid").takeUnless(JsonNode::isNull)?.long())
     }
-    val pipePath: List<PipePathCase> = node.req("pipePath").map {
+    val pipePath: List<PipePathCase> = node.req("pipePath").values().map {
         PipePathCase(it.req("home").str(), it.req("pid").long(), it.req("platform").platform(), it.req("pipe").str())
     }
-    val pipePathFits: List<PipePathFitsCase> = node.req("pipePathFits").map {
+    val pipePathFits: List<PipePathFitsCase> = node.req("pipePathFits").values().map {
         PipePathFitsCase(it.req("pipe").str(), it.req("platform").platform(), it.req("fits").bool())
     }
 
@@ -149,23 +149,23 @@ class LockCorpus(node: JsonNode) {
 }
 
 class PathsCorpus(node: JsonNode) {
-    val toSegments: List<SegmentsCase> = node.req("toSegments").map {
+    val toSegments: List<SegmentsCase> = node.req("toSegments").values().map {
         SegmentsCase(it.req("path").str(), it.req("platform").platform(), it.req("segments").strings())
     }
-    val isInside: List<InsideCase> = node.req("isInside").map {
+    val isInside: List<InsideCase> = node.req("isInside").values().map {
         InsideCase(
             it.req("parent").str(), it.req("child").str(), it.req("platform").platform(), it.req("result").bool(),
         )
     }
-    val isSamePath: List<SamePathCase> = node.req("isSamePath").map {
+    val isSamePath: List<SamePathCase> = node.req("isSamePath").values().map {
         SamePathCase(it.req("a").str(), it.req("b").str(), it.req("platform").platform(), it.req("result").bool())
     }
-    val longestPrefixIndex: List<LongestPrefixCase> = node.req("longestPrefixIndex").map {
+    val longestPrefixIndex: List<LongestPrefixCase> = node.req("longestPrefixIndex").values().map {
         LongestPrefixCase(
             it.req("folders").strings(), it.req("target").str(), it.req("platform").platform(), it.req("index").int(),
         )
     }
-    val isAuthorized: List<AuthorizedCase> = node.req("isAuthorized").map {
+    val isAuthorized: List<AuthorizedCase> = node.req("isAuthorized").values().map {
         AuthorizedCase(
             it.req("folders").strings(), it.req("documents").strings(), it.req("target").str(),
             it.req("platform").platform(), it.req("result").bool(),
@@ -173,7 +173,7 @@ class PathsCorpus(node: JsonNode) {
     }
 
     /** error is the refusal authorize throws, or null when target is authorized. */
-    val authorize: List<AuthorizeCase> = node.req("authorize").map {
+    val authorize: List<AuthorizeCase> = node.req("authorize").values().map {
         AuthorizeCase(
             it.req("folders").strings(), it.req("documents").strings(), it.req("target").str(),
             it.req("platform").platform(), it.req("error").refusalOrNull(),
@@ -181,7 +181,7 @@ class PathsCorpus(node: JsonNode) {
     }
 
     /** segment is the first name of path Windows does not store as written, or null. */
-    val unsafeSegment: List<UnsafeSegmentCase> = node.req("unsafeSegment").map {
+    val unsafeSegment: List<UnsafeSegmentCase> = node.req("unsafeSegment").values().map {
         UnsafeSegmentCase(it.req("path").str(), it.req("platform").platform(), it.req("segment").strOrNull())
     }
 
@@ -224,7 +224,7 @@ class ServerCorpus(node: JsonNode) {
     val authorizeRefuses: Map<String, CorpusRefusal> = node.req("authorizeRefuses").refusals()
     val answers: Map<String, ObjectNode> = node.req("answers").properties()
         .associate { (method, answer) -> method to answer.obj() }
-    val scenarios: List<ServerScenario> = node.req("scenarios").map(::ServerScenario)
+    val scenarios: List<ServerScenario> = node.req("scenarios").values().map(::ServerScenario)
 }
 
 /** How a scenario leaves the connection: still serving, ended after its frames, or destroyed. */
@@ -249,7 +249,7 @@ class ServerScenario(node: JsonNode) {
     /** Every path authorize was handed, in order, as the peer wrote it; refused params never reach it. */
     val authorized: List<String> = node.req("authorized").strings()
 
-    val calls: List<ScenarioCall> = node.req("calls").map { call ->
+    val calls: List<ScenarioCall> = node.req("calls").values().map { call ->
         ScenarioCall(
             method = call.req("method").str(),
             path = call.req("path").strOrNull(),
@@ -288,18 +288,18 @@ class DocumentRulesCorpus(node: JsonNode) {
     val saveQuietCapMs: Long = node.req("saveQuietCapMs").long()
 
     /** problem is the badRequest message erdFileProblem answers path with, or null. */
-    val erdFile: List<ErdFileCase> = node.req("erdFile").map {
+    val erdFile: List<ErdFileCase> = node.req("erdFile").values().map {
         ErdFileCase(it.req("path").str(), it.req("problem").strOrNull())
     }
 
     /** name is the refusal's constructor in documentRules.ts, called with args. */
-    val refusals: List<RefusalCase> = node.req("refusals").map {
+    val refusals: List<RefusalCase> = node.req("refusals").values().map {
         RefusalCase(it.req("name").str(), it.req("args").strings(), it.req("code").str(), it.req("message").str())
     }
-    val logs: List<LogCase> = node.req("logs").map {
+    val logs: List<LogCase> = node.req("logs").values().map {
         LogCase(it.req("name").str(), it.req("args").strings(), it.req("text").str())
     }
-    val stripBom: List<StripBomCase> = node.req("stripBom").map {
+    val stripBom: List<StripBomCase> = node.req("stripBom").values().map {
         StripBomCase(it.req("input").str(), it.req("output").str())
     }
 
@@ -314,19 +314,19 @@ class JoinWindowCorpus(node: JsonNode) {
     val replicaDebounceMs: Long = node.req("replicaDebounceMs").long()
     val joinQuietCapMs: Long = node.req("joinQuietCapMs").long()
     val nonChangeTypes: List<String> = node.req("nonChangeTypes").strings()
-    val actionVersion: List<ActionVersionCase> = node.req("actionVersion").map {
+    val actionVersion: List<ActionVersionCase> = node.req("actionVersion").values().map {
         ActionVersionCase(it.req("action"), it.req("version").takeUnless(JsonNode::isNull)?.double())
     }
-    val actionType: List<ActionTypeCase> = node.req("actionType").map {
+    val actionType: List<ActionTypeCase> = node.req("actionType").values().map {
         ActionTypeCase(it.req("action"), it.req("type").str())
     }
-    val hasChangeAction: List<HasChangeCase> = node.req("hasChangeAction").map {
+    val hasChangeAction: List<HasChangeCase> = node.req("hasChangeAction").values().map {
         HasChangeCase(it.req("actions").arr(), it.req("result").bool())
     }
-    val maxVersion: List<MaxVersionCase> = node.req("maxVersion").map {
+    val maxVersion: List<MaxVersionCase> = node.req("maxVersion").values().map {
         MaxVersionCase(it.req("current").double(), it.req("actions").arr(), it.req("result").double())
     }
-    val filterJoinQueue: List<FilterCase> = node.req("filterJoinQueue").map {
+    val filterJoinQueue: List<FilterCase> = node.req("filterJoinQueue").values().map {
         FilterCase(
             queue = it.req("queue").batches(),
             snapshotVersion = it.req("snapshotVersion").double(),
@@ -335,7 +335,7 @@ class JoinWindowCorpus(node: JsonNode) {
             droppedCount = it.req("droppedCount").int(),
         )
     }
-    val drainJoinQueue: List<DrainCase> = node.req("drainJoinQueue").map { case ->
+    val drainJoinQueue: List<DrainCase> = node.req("drainJoinQueue").values().map { case ->
         DrainCase(
             queue = case.req("queue").batches(),
             captured = case.req("captured").int(),
@@ -363,7 +363,7 @@ class JoinWindowCorpus(node: JsonNode) {
     )
     data class DrainWarning(val text: String, val dropped: Map<String, Map<String, Int>>)
 
-    private fun JsonNode.batches(): List<Batch> = map { Batch(it.req("source").str(), it.req("actions").arr()) }
+    private fun JsonNode.batches(): List<Batch> = values().map { Batch(it.req("source").str(), it.req("actions").arr()) }
 
     private fun JsonNode.dropped(): Map<String, Map<String, Int>> = properties().associate { (source, byType) ->
         source to byType.properties().associate { (type, count) -> type to count.int() }
@@ -371,16 +371,16 @@ class JoinWindowCorpus(node: JsonNode) {
 }
 
 class PipePathCorpus(node: JsonNode) {
-    val tmpPipePath: List<TmpPipeCase> = node.req("tmpPipePath").map {
+    val tmpPipePath: List<TmpPipeCase> = node.req("tmpPipePath").values().map {
         TmpPipeCase(it.req("tmp").str(), it.req("pid").long(), it.req("pipe").str())
     }
-    val choosePipePath: List<ChoosePipeCase> = node.req("choosePipePath").map {
+    val choosePipePath: List<ChoosePipeCase> = node.req("choosePipePath").values().map {
         ChoosePipeCase(
             it.req("home").str(), it.req("tmp").str(), it.req("pid").long(), it.req("platform").platform(),
             it.req("pipe").strOrNull(),
         )
     }
-    val socketFilePaths: List<SocketFilesCase> = node.req("socketFilePaths").map {
+    val socketFilePaths: List<SocketFilesCase> = node.req("socketFilePaths").values().map {
         SocketFilesCase(
             it.req("home").str(), it.req("tmp").str(), it.req("pid").long(), it.req("platform").platform(),
             it.req("paths").strings(),
@@ -404,13 +404,13 @@ class PipePathCorpus(node: JsonNode) {
  * paths whose realPath fails for a reason other than a missing entry.
  */
 class AuthzCorpus(node: JsonNode) {
-    val resolve: List<ResolveCase> = node.req("resolve").map {
+    val resolve: List<ResolveCase> = node.req("resolve").values().map {
         ResolveCase(
             it.req("platform").platform(), it.req("links").links(), it.req("existing").strings(),
             it.req("failing").strings(), it.req("target").str(), it.req("real").strOrNull(),
         )
     }
-    val authorize: List<AuthorizeCase> = node.req("authorize").map {
+    val authorize: List<AuthorizeCase> = node.req("authorize").values().map {
         AuthorizeCase(
             it.req("platform").platform(), it.req("links").links(), it.req("existing").strings(),
             it.req("failing").strings(), it.req("folders").strings(), it.req("documents").strings(),
@@ -438,7 +438,7 @@ class AuthzCorpus(node: JsonNode) {
 
 private fun JsonNode.req(key: String): JsonNode = get(key) ?: error("corpus: missing $key in ${toString().take(120)}")
 
-private fun JsonNode.str(): String = if (isTextual) textValue() else error("corpus: $this is not a string")
+private fun JsonNode.str(): String = if (isString) stringValue() else error("corpus: $this is not a string")
 
 private fun JsonNode.strOrNull(): String? = if (isNull) null else str()
 
@@ -455,7 +455,7 @@ private fun JsonNode.arr(): ArrayNode = this as? ArrayNode ?: error("corpus: $th
 
 private fun JsonNode.obj(): ObjectNode = this as? ObjectNode ?: error("corpus: $this is not an object")
 
-private fun JsonNode.strings(): List<String> = arr().map { it.str() }
+private fun JsonNode.strings(): List<String> = arr().values().map { it.str() }
 
 private fun JsonNode.platform(): HubPlatform =
     HubPlatform.of(str()).also { check(it != HubPlatform.OTHER) { "corpus: unknown platform $this" } }

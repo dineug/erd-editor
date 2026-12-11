@@ -16,6 +16,7 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.asContextElement
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
@@ -85,7 +86,7 @@ class IntelliJIdeFacade(
                 ?: lastFocused
                 ?: open.firstOrNull()
                 ?: throw OpenRefused(DocumentRules.REASON_NO_PROJECT)
-            FileEditorManager.getInstance(project).openFile(fileOf(project), false)
+            OpenFileDescriptor(project, fileOf(project)).navigate(false)
         }
     }
 

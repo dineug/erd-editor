@@ -82,7 +82,7 @@ class HubImportsTest {
 /** §2.1 rule 1 over one source: imports outside the allowed prefixes, and platform names anywhere in code. */
 private object HubApiCheck {
     private val allowedImports = listOf(
-        "java.", "kotlin.", "kotlinx.coroutines.", "com.fasterxml.jackson.", "com.sun.jna.",
+        "java.", "kotlin.", "kotlinx.coroutines.", "tools.jackson.", "com.sun.jna.",
         "com.github.dineug.erdeditorintellijplugin.hub.",
     )
     private val platformName = Regex(

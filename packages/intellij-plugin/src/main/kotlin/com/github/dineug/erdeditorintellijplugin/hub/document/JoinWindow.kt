@@ -1,13 +1,13 @@
 package com.github.dineug.erdeditorintellijplugin.hub.document
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.ArrayNode
 import com.github.dineug.erdeditorintellijplugin.hub.HubClock
 import com.github.dineug.erdeditorintellijplugin.hub.HubJson
 import com.github.dineug.erdeditorintellijplugin.hub.HubLog
 import com.github.dineug.erdeditorintellijplugin.hub.server.HubConnection
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ArrayNode
 import kotlin.math.ceil
 
 /** Where an action reached the hub from; drops at a join are counted per source, by its wire name. */
@@ -60,14 +60,14 @@ object JoinWindow {
         val version = action.get("version")
         if (version == null || !version.isNumber) return null
         // A number beyond the double range reads as infinite, which Number.isFinite refuses too.
-        val value = version.asDouble()
+        val value = HubJson.numberOf(version)
         return if (value.isFinite()) value else null
     }
 
     fun actionType(action: JsonNode?): String {
         if (action == null || !action.isObject) return UNKNOWN_TYPE
         val type = action.get("type")
-        return if (type != null && type.isTextual) type.textValue() else UNKNOWN_TYPE
+        return if (type != null && type.isString) type.stringValue() else UNKNOWN_TYPE
     }
 
     /** Anything not known to leave the bytes alone counts, so a stranger only costs a wait. */
