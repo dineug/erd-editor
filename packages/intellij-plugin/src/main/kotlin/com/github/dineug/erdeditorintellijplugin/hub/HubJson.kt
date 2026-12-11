@@ -1,13 +1,14 @@
 package com.github.dineug.erdeditorintellijplugin.hub
 
-import com.fasterxml.jackson.core.JsonFactory
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.core.StreamReadConstraints
-import com.fasterxml.jackson.core.StreamReadFeature
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.JsonNodeFactory
-import com.fasterxml.jackson.databind.node.JsonNodeType
+import tools.jackson.core.JacksonException
+import tools.jackson.core.StreamReadConstraints
+import tools.jackson.core.StreamReadFeature
+import tools.jackson.core.TokenStreamFactory
+import tools.jackson.core.json.JsonFactory
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.JsonNodeFactory
+import tools.jackson.databind.node.JsonNodeType
 import java.math.BigDecimal
 
 /**
@@ -21,9 +22,10 @@ object HubJson {
     /**
      * StreamReadConstraints: maxStringLength, maxNestingDepth, maxNumberLength and maxNameLength
      * all MAX_FRAME_BYTES, since a frame is the only bound JSON.parse knows;
-     * JsonFactory.Feature.CANONICALIZE_FIELD_NAMES off (no symbol table, so no hash-overflow refusal).
+     * TokenStreamFactory.Feature.CANONICALIZE_PROPERTY_NAMES off (no symbol table, so no hash-overflow
+     * refusal); Jackson 2's defaults, which this reader was measured against.
      */
-    val factory: JsonFactory = JsonFactory.builder()
+    val factory: JsonFactory = JsonFactory.builderWithJackson2Defaults()
         .streamReadConstraints(
             StreamReadConstraints.builder()
                 .maxStringLength(MAX_FRAME_BYTES)
@@ -32,7 +34,7 @@ object HubJson {
                 .maxNameLength(MAX_FRAME_BYTES)
                 .build()
         )
-        .disable(JsonFactory.Feature.CANONICALIZE_FIELD_NAMES)
+        .disable(TokenStreamFactory.Feature.CANONICALIZE_PROPERTY_NAMES)
         // An integer beyond a long otherwise goes through new BigInteger(String), quadratic in its
         // digits (hours of one thread for a 64 MiB frame read before hello); this parser gives the
         // same value in near-linear time.
@@ -40,7 +42,7 @@ object HubJson {
         .build()
 
     /** readTree only. Duplicate keys keep the last value and no JsonReadFeature.ALLOW_* is on, as in JSON.parse. */
-    val mapper: ObjectMapper = ObjectMapper(factory)
+    val mapper: JsonMapper = JsonMapper.builder(factory).configureForJackson2().build()
 
     val nodes: JsonNodeFactory = mapper.nodeFactory
 
@@ -53,7 +55,7 @@ object HubJson {
         // Whether Jackson skips a byte order mark depends on the source, JSON.parse never does.
         if (text.startsWith('\uFEFF')) throw JsonNotParsed("Unexpected token U+FEFF at position 0", null)
         try {
-            factory.createParser(text).use { parser ->
+            mapper.createParser(text).use { parser ->
                 val node: JsonNode = mapper.readTree(parser)
                     ?: throw JsonNotParsed("Unexpected end of JSON input", null)
                 if (parser.nextToken() != null) {
@@ -65,7 +67,7 @@ object HubJson {
                 }
                 return node
             }
-        } catch (e: JsonProcessingException) {
+        } catch (e: JacksonException) {
             throw JsonNotParsed(e.originalMessage, e)
         }
     }
@@ -93,13 +95,19 @@ object HubJson {
         else -> shortestDecimal(value).toJs()
     }
 
-    /** Integral nodes with |v| ≤ 2^53 print as integers; any other number as jsNumber(asDouble()). */
+    /**
+     * A number node's value as JavaScript reads the literal, ±Infinity past the double range. Not
+     * asDouble(), which in Jackson 3 throws for an integer or decimal the double range cannot hold.
+     */
+    fun numberOf(node: JsonNode): Double = node.numberValue().toDouble()
+
+    /** Integral nodes with |v| ≤ 2^53 print as integers; any other number as jsNumber(numberOf). */
     fun numberText(node: JsonNode): String {
         if (node.isIntegralNumber && node.canConvertToLong()) {
             val value = node.longValue()
             if (value in -TWO_POW_53..TWO_POW_53) return value.toString()
         }
-        return jsNumber(node.asDouble())
+        return jsNumber(numberOf(node))
     }
 
     /** An object: not an array, not null. */
@@ -108,18 +116,18 @@ object HubJson {
     /** Number.isInteger: a finite number equal to its integral part. */
     fun isJsInteger(node: JsonNode?): Boolean {
         if (node == null || !node.isNumber) return false
-        val value = node.asDouble()
+        val value = numberOf(node)
         return value.isFinite() && value == Math.rint(value)
     }
 
     /** Number.isSafeInteger: an integer of magnitude at most 2^53 - 1, as JavaScript reads the literal. */
-    fun isSafeInteger(node: JsonNode?): Boolean = isJsInteger(node) && Math.abs(node!!.asDouble()) <= MAX_SAFE_INTEGER
+    fun isSafeInteger(node: JsonNode?): Boolean = isJsInteger(node) && Math.abs(numberOf(node!!)) <= MAX_SAFE_INTEGER
 
     /** JavaScript truthiness: true, a non-zero number, a non-empty string, an object or an array. */
     fun isTruthy(node: JsonNode?): Boolean = when (node?.nodeType) {
         JsonNodeType.BOOLEAN -> node.booleanValue()
-        JsonNodeType.NUMBER -> node.asDouble().let { it != 0.0 && !it.isNaN() }
-        JsonNodeType.STRING -> node.textValue().isNotEmpty()
+        JsonNodeType.NUMBER -> numberOf(node).let { it != 0.0 && !it.isNaN() }
+        JsonNodeType.STRING -> node.stringValue().isNotEmpty()
         JsonNodeType.OBJECT, JsonNodeType.ARRAY -> true
         else -> false
     }
@@ -135,8 +143,8 @@ object HubJson {
                 }
                 out.append(']')
             }
-            JsonNodeType.STRING -> writeString(out, node.textValue())
-            JsonNodeType.NUMBER -> out.append(if (node.asDouble().isFinite()) numberText(node) else "null")
+            JsonNodeType.STRING -> writeString(out, node.stringValue())
+            JsonNodeType.NUMBER -> out.append(if (numberOf(node).isFinite()) numberText(node) else "null")
             JsonNodeType.BOOLEAN -> out.append(node.booleanValue())
             JsonNodeType.NULL -> out.append("null")
             else -> throw IllegalArgumentException("A ${node.nodeType} node has no JSON form")

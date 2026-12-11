@@ -1,7 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.hub
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.ArrayNode
 import com.github.dineug.erdeditorintellijplugin.hub.server.HubNotification
 import com.github.dineug.erdeditorintellijplugin.hub.server.HubResults
 import com.github.dineug.erdeditorintellijplugin.hub.testing.Corpus
@@ -10,6 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ArrayNode
 
 /**
  * The frames of packages/agent-hub's conformance corpus, which the TypeScript hub is held to
@@ -66,9 +66,9 @@ class WireCorpusTest {
     fun `writes notifications in schema order without the fields it does not know`() {
         for (case in wire.encoderNormalization.filter { it.direction == "notification" }) {
             val params = case.input["params"]
-            val notification = when (case.input["method"].textValue()) {
-                "actions" -> HubNotification.Actions(params["path"].textValue(), params["actions"] as ArrayNode)
-                else -> HubNotification.DocumentClosed(params["path"].textValue())
+            val notification = when (case.input["method"].stringValue()) {
+                "actions" -> HubNotification.Actions(params["path"].stringValue(), params["actions"] as ArrayNode)
+                else -> HubNotification.DocumentClosed(params["path"].stringValue())
             }
             assertEquals(case.output, HubResults.notification(notification))
             assertEquals(case.output + "\n", String(notification.frame.value, Charsets.UTF_8))
@@ -97,8 +97,8 @@ class WireCorpusTest {
     fun `reads the frames a request schema refuses as the server's hand reader must`() {
         fun frame(text: String) = HubJson.parse(text)
 
-        assertNull(HubMethod.routed(frame("{\"id\":1,\"method\":\"rejoin\",\"params\":{}}")["method"].textValue()))
-        assertFalse(frame("{\"id\":1,\"method\":\"join\",\"params\":{}}")["params"].path("path").isTextual)
+        assertNull(HubMethod.routed(frame("{\"id\":1,\"method\":\"rejoin\",\"params\":{}}")["method"].stringValue()))
+        assertFalse(frame("{\"id\":1,\"method\":\"join\",\"params\":{}}")["params"].path("path").isString)
         val batch = frame("{\"id\":1,\"method\":\"applyActions\",\"params\":{\"path\":\"/a\",\"actions\":{}}}")
         assertFalse(batch["params"]["actions"].isArray)
         assertFalse(HubJson.isJsInteger(frame("{\"id\":1.5,\"method\":\"save\",\"params\":{\"path\":\"/a\"}}")["id"]))
@@ -159,32 +159,32 @@ class WireCorpusTest {
 
     private fun rebuild(frame: JsonNode): String {
         val id = frame["id"].asDouble()
-        val method = frame["method"].textValue()
+        val method = frame["method"].stringValue()
         if (frame["ok"].booleanValue()) return HubResults.response(id, method, rebuildResult(method, frame["result"]))
         val error = frame["error"]
-        val code = HubErrorCode.entries.single { it.wire == error["code"].textValue() }
+        val code = HubErrorCode.entries.single { it.wire == error["code"].stringValue() }
         return HubResults.errorResponse(
-            id, method, code, error["message"].textValue(),
+            id, method, code, error["message"].stringValue(),
             error["hubProtocolVersion"]?.asDouble(), error["clientProtocolVersion"]?.asDouble(),
         )
     }
 
     // Field by field, so a key the builder drops, adds or orders differently changes the bytes.
     private fun rebuildResult(method: String, result: JsonNode): JsonNode = when (method) {
-        "hello" -> HubResults.hello(result["ide"].textValue(), result["version"].textValue())
+        "hello" -> HubResults.hello(result["ide"].stringValue(), result["version"].stringValue())
         "listDocuments" -> HubResults.listDocuments(
-            result["documents"].map {
+            result["documents"].values().map {
                 HubResults.documentInfo(
-                    it["path"].textValue(), it["open"].booleanValue(), it["active"].booleanValue(),
+                    it["path"].stringValue(), it["open"].booleanValue(), it["active"].booleanValue(),
                     it["dirty"].booleanValue(), it["readonly"].booleanValue(),
                 )
             },
         )
         "openDocument" -> HubResults.openDocument(
-            result["path"].textValue(), result["opened"].booleanValue(), result["webviews"].intValue(),
+            result["path"].stringValue(), result["opened"].booleanValue(), result["webviews"].intValue(),
         )
         "join" -> HubResults.join(
-            result["initialValue"].textValue(), result["snapshotVersion"].asDouble(), result["readonly"].booleanValue(),
+            result["initialValue"].stringValue(), result["snapshotVersion"].asDouble(), result["readonly"].booleanValue(),
         )
         "applyActions" -> HubResults.applyActions(result["webviews"].intValue())
         "leave" -> HubResults.leave()

@@ -1,7 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.hub.document
 
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.github.dineug.erdeditorintellijplugin.hub.AuthScope
 import com.github.dineug.erdeditorintellijplugin.hub.Authz
 import com.github.dineug.erdeditorintellijplugin.hub.HubErrorCode
@@ -27,6 +25,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 
 /** The document suites' short waits, with margins; the texts keep the production numbers. */
 val DOCUMENT_TIMINGS = HubTimings(

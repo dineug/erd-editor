@@ -1,6 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.hub.document
 
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.github.dineug.erdeditorintellijplugin.hub.AuthScope
 import com.github.dineug.erdeditorintellijplugin.hub.Authz
 import com.github.dineug.erdeditorintellijplugin.hub.HubEnvironment
@@ -24,6 +23,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import tools.jackson.databind.node.ObjectNode
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.NoSuchFileException
 import java.util.concurrent.CancellationException

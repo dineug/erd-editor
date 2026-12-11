@@ -96,6 +96,23 @@ class WebviewScriptsTest {
     }
 
     @Test
+    fun `no string is too long for the mapper`() {
+        // Jackson 3 refuses one past 100,000,000 characters by default, more than a spec should allocate.
+        assertEquals(Int.MAX_VALUE, WebviewScripts.mapper.tokenStreamFactory().streamReadConstraints().maxStringLength)
+    }
+
+    @Test
+    fun `json nested 1000 deep reads and writes, as under Jackson 2`() {
+        val json = "[".repeat(1000) + "]".repeat(1000)
+        val built = (1 until 1000).fold(WebviewScripts.mapper.createArrayNode()) { inner, _ ->
+            WebviewScripts.mapper.createArrayNode().add(inner)
+        }
+
+        assertEquals(1000, WebviewScripts.mapper.readTree(json).let { generateSequence(it) { n -> n.get(0) }.count() })
+        assertEquals(json, WebviewScripts.mapper.writeValueAsString(built))
+    }
+
+    @Test
     fun `a command's script posts the command as its JSON`() {
         val command = WebviewBridgeCommand.UpdateReadonly(true)
 

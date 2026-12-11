@@ -1,6 +1,6 @@
 package com.github.dineug.erdeditorintellijplugin.hub
 
-import com.fasterxml.jackson.databind.JsonNode
+import tools.jackson.databind.JsonNode
 import java.util.Objects
 
 /** Why a frame decoder gave up on a stream; nothing more is read from it afterwards. */

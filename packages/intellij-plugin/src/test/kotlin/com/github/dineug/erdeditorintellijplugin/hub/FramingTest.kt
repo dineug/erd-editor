@@ -1,12 +1,12 @@
 package com.github.dineug.erdeditorintellijplugin.hub
 
-import com.fasterxml.jackson.databind.JsonNode
 import com.github.dineug.erdeditorintellijplugin.hub.testing.Corpus
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import tools.jackson.databind.JsonNode
 
 /**
  * JSON lines as packages/agent-hub's framing.ts reads and writes them: split only at a newline,

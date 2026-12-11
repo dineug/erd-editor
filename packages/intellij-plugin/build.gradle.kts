@@ -43,17 +43,19 @@ repositories {
     }
 }
 
-// Jackson 2 (core, databind, annotations and the Kotlin module), bundled in the plugin jar under
-// com.github.dineug.erdeditorintellijplugin.jackson by relocatedJar below. 2026.3 took the platform's
-// Jackson 2 off the class path a plugin sees, and the module dependency that brings it back makes
-// 2025.2 (no such module) and 2026.2 (internal modules) refuse to load the plugin. Kotlin itself, the
-// Kotlin module's kotlin-reflect included, stays the platform's, which loads it for every plugin.
+// Jackson 3 (core, databind, the Kotlin module and Jackson 2's annotations, which 3 keeps), bundled
+// in the plugin jar under com.github.dineug.erdeditorintellijplugin.jackson by relocatedJar below.
+// 2026.3 took the platform's Jackson 2 off the class path a plugin sees, 2025.2 ships no Jackson 3,
+// and the module dependency that brings either back makes 2025.2 (no such module) or 2026.2 (internal
+// modules) refuse to load the plugin. Kotlin itself, the Kotlin module's kotlin-reflect included,
+// stays the platform's, which loads it for every plugin.
 val bundledJackson: Configuration by configurations.creating {
     isCanBeConsumed = false
     exclude(group = "org.jetbrains.kotlin")
 }
 configurations {
     compileOnly { extendsFrom(bundledJackson) }
+    testImplementation { extendsFrom(bundledJackson) }
 }
 
 dependencies {
@@ -296,12 +298,12 @@ tasks {
     }
 
     // The plugin jar: composedJar's classes and resources with bundledJackson merged in and every
-    // com.fasterxml.jackson name, in the bundled classes and in the plugin's own, moved under the
-    // plugin's package, so no copy the platform loads can shadow or meet it. Every sandbox but the test
+    // tools.jackson and Jackson annotation name, in the bundled classes and in the plugin's own, moved
+    // under the plugin's package, so no copy the platform loads can shadow or meet it. Every sandbox but the test
     // ones, and so buildPlugin's zip and verifyPlugin, takes it in place of composedJar's.
     val relocatedJar = register<ShadowJar>("relocatedJar") {
         group = "build"
-        description = "Builds the plugin jar with Jackson 2 bundled and relocated."
+        description = "Builds the plugin jar with Jackson 3 bundled and relocated."
 
         val composedJar = named<org.gradle.jvm.tasks.Jar>("composedJar")
         dependsOn(composedJar)
@@ -312,7 +314,8 @@ tasks {
         // composedJar's own name, in a folder of its own, so the zip's lib/ reads as it always has.
         archiveClassifier = ""
         destinationDirectory = layout.buildDirectory.dir("relocated")
-        relocate("com.fasterxml.jackson", "com.github.dineug.erdeditorintellijplugin.jackson")
+        relocate("tools.jackson", "com.github.dineug.erdeditorintellijplugin.jackson")
+        relocate("com.fasterxml.jackson.annotation", "com.github.dineug.erdeditorintellijplugin.jackson.annotation")
         mergeServiceFiles()
         // Each Jackson jar's NOTICE, jackson-core's and the Kotlin module's beside databind's. Shadow
         // drops a duplicate path before a transformer sees it, so NOTICE alone is let through.
@@ -331,7 +334,7 @@ tasks {
     }
 
     // Not the test sandboxes: their jar joins the unit tests' class path, where the relocated classes
-    // would stand before the compiled ones the tests call with the platform's Jackson types.
+    // would stand before the compiled ones the tests call with bundledJackson's own types.
     withType<PrepareSandboxTask>().configureEach {
         if (!name.contains("Test")) {
             pluginJar = relocatedJar.flatMap { it.archiveFile }

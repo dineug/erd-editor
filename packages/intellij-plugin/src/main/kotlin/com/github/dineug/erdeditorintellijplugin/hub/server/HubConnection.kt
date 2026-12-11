@@ -1,8 +1,8 @@
 package com.github.dineug.erdeditorintellijplugin.hub.server
 
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.github.dineug.erdeditorintellijplugin.hub.encodeFrame
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import java.util.concurrent.CompletableFuture
 
 /** One authenticated peer; identity-stable; compared by identity (no equals override). */

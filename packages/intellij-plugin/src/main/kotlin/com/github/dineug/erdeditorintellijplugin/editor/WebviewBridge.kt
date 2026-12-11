@@ -2,12 +2,12 @@ package com.github.dineug.erdeditorintellijplugin.editor
 
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
-import com.fasterxml.jackson.databind.JsonNode
 import com.github.dineug.erdeditorintellijplugin.settings.ErdEditorAppSettings
 import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.progress.ProcessCanceledException
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import tools.jackson.databind.JsonNode
 
 /**
  * One page's host commands, in the order it sent them. CEF calls `onQuery` serially per browser, so

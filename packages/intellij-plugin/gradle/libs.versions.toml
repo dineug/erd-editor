@@ -1,8 +1,9 @@
 [versions]
 # libraries
 junit = "4.13.2"
-# The Jackson 2 every IDE from the 252 floor to 262 ships, bundled relocated (build.gradle.kts).
-jackson = "2.19.0"
+# Bundled relocated (build.gradle.kts); its annotations stay Jackson 2's, at the version it names.
+# Not 3.3: its xjb float writer's VarHandle.set calls read as 3 unresolved methods to the Verifier.
+jackson = "3.2.4"
 
 # plugins
 kotlin = "2.3.21"
@@ -15,8 +16,8 @@ shadow = "9.4.3"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
-jackson-databind = { group = "com.fasterxml.jackson.core", name = "jackson-databind", version.ref = "jackson" }
-jackson-module-kotlin = { group = "com.fasterxml.jackson.module", name = "jackson-module-kotlin", version.ref = "jackson" }
+jackson-databind = { group = "tools.jackson.core", name = "jackson-databind", version.ref = "jackson" }
+jackson-module-kotlin = { group = "tools.jackson.module", name = "jackson-module-kotlin", version.ref = "jackson" }
 
 [plugins]
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }

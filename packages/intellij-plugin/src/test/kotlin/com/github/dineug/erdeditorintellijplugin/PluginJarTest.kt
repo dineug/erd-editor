@@ -13,9 +13,9 @@ import kotlin.io.path.Path
 
 /**
  * The jar relocatedJar builds, the one buildPlugin's zip and every sandbox but the test ones carry.
- * From 2026.3 a plugin sees no Jackson 2 of the platform's, so the jar brings its own under the
- * plugin's package and runs here in a class loader holding only it and the platform's Kotlin, as that
- * IDE loads it.
+ * From 2026.3 a plugin sees no Jackson 2 of the platform's, and 2025.2 ships no Jackson 3, so the
+ * jar brings its own under the plugin's package and runs here in a class loader holding only it and
+ * the platform's Kotlin, as 2026.3 loads it.
  */
 class PluginJarTest {
     private val jar: Path = Path(
@@ -31,11 +31,11 @@ class PluginJarTest {
         ZipFile(jar.toFile()).use { zip ->
             val names = zip.entries().asSequence().map { it.name }.toList()
 
-            assertEquals(emptyList<String>(), names.filter { it.startsWith("com/fasterxml/") })
+            assertEquals(emptyList<String>(), names.filter { it.startsWith("com/fasterxml/") || it.startsWith("tools/") })
             assertEquals(emptyList<String>(), names.filter { it.startsWith("kotlin/") })
             for (name in listOf(
                 "META-INF/plugin.xml",
-                "${jacksonPrefix}core/JsonFactory.class",
+                "${jacksonPrefix}core/json/JsonFactory.class",
                 "${jacksonPrefix}databind/ObjectMapper.class",
                 "${jacksonPrefix}annotation/JsonSubTypes.class",
                 "${jacksonPrefix}module/kotlin/ExtensionsKt.class",
@@ -47,7 +47,7 @@ class PluginJarTest {
                 .filter { it.startsWith(pluginPrefix) && !it.startsWith(jacksonPrefix) && it.endsWith(".class") }
                 .filter { name ->
                     val bytes = String(zip.getInputStream(zip.getEntry(name)).use { it.readBytes() }, Charsets.ISO_8859_1)
-                    "com/fasterxml/jackson" in bytes || "com.fasterxml.jackson" in bytes
+                    listOf("com/fasterxml/jackson", "com.fasterxml.jackson", "tools/jackson", "tools.jackson").any { it in bytes }
                 }
             assertEquals(emptyList<String>(), stillNamingJackson)
         }
@@ -56,8 +56,8 @@ class PluginJarTest {
     @Test
     fun `parses bridge commands and hub frames where the platform shows no Jackson`() {
         isolatedLoader().use { loader ->
-            assertThrows(ClassNotFoundException::class.java) {
-                Class.forName("com.fasterxml.jackson.databind.ObjectMapper", false, loader)
+            for (name in listOf("tools.jackson.databind.ObjectMapper", "com.fasterxml.jackson.annotation.JsonSubTypes")) {
+                assertThrows(name, ClassNotFoundException::class.java) { Class.forName(name, false, loader) }
             }
 
             val scripts = loader.loadClass("com.github.dineug.erdeditorintellijplugin.editor.WebviewScripts")
@@ -95,7 +95,7 @@ class PluginJarTest {
             val stringify = hubJsonClass.methods.single { it.name == "stringify" && it.parameterCount == 1 }
             assertEquals(frame, stringify.invoke(hubJson, parse.invoke(hubJson, frame)))
 
-            // The refusal goes through JsonProcessingException, the class 2026.3 failed to find first.
+            // The refusal goes through JacksonException, Jackson's own exception, caught and rethrown.
             val refused = assertThrows(InvocationTargetException::class.java) { parse.invoke(hubJson, "{") }
             assertEquals("com.github.dineug.erdeditorintellijplugin.hub.JsonNotParsed", refused.cause!!.javaClass.name)
         }

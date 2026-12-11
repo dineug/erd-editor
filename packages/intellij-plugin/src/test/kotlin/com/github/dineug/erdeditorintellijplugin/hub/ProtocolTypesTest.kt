@@ -1,6 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.hub
 
-import com.fasterxml.jackson.databind.node.ArrayNode
 import com.github.dineug.erdeditorintellijplugin.hub.document.OpenRefused
 import com.github.dineug.erdeditorintellijplugin.hub.server.ApplyParams
 import com.github.dineug.erdeditorintellijplugin.hub.server.HandlerResult
@@ -20,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
+import tools.jackson.databind.node.ArrayNode
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CyclicBarrier
 

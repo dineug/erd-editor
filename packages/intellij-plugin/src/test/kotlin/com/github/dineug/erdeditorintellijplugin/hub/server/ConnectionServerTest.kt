@@ -1,8 +1,5 @@
 package com.github.dineug.erdeditorintellijplugin.hub.server
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.github.dineug.erdeditorintellijplugin.hub.AuthScope
 import com.github.dineug.erdeditorintellijplugin.hub.Authz
 import com.github.dineug.erdeditorintellijplugin.hub.HUB_PROTOCOL_VERSION
@@ -28,6 +25,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
@@ -191,7 +191,7 @@ class ConnectionServerTest {
 
         assertEquals("""{"code":"internal","message":"IllegalStateException: document is undefined"}""", HubJson.stringify(answers.getValue(2)))
         assertEquals("""{"code":"internal","message":"IllegalStateException"}""", HubJson.stringify(answers.getValue(3)))
-        assertEquals("${anonymous.javaClass.name}: thrown by an anonymous class", answers.getValue(4).get("message").textValue())
+        assertEquals("${anonymous.javaClass.name}: thrown by an anonymous class", answers.getValue(4).get("message").stringValue())
         assertEquals(listOf<Any?>(bug, bare, anonymous), log.lines.filter { it.first == "request failed" }.map { it.second })
     }
 
@@ -212,7 +212,7 @@ class ConnectionServerTest {
     @Test
     fun `answers internal without an answered line when a result has no JSON form or is too deep`() {
         handler.answerOnce(HubMethod.LIST_DOCUMENTS) { _, _ ->
-            HandlerResult(HubResults.listDocuments(emptyList()).also { it.set<JsonNode>("x", HubJson.nodes.pojoNode(Any())) })
+            HandlerResult(HubResults.listDocuments(emptyList()).also { it.set("x", HubJson.nodes.pojoNode(Any())) })
         }
         handler.answerOnce(HubMethod.LEAVE) { _, _ ->
             var nested: JsonNode = HubJson.nodes.arrayNode()
@@ -238,10 +238,10 @@ class ConnectionServerTest {
         client.send(request(2, "join", """{"path":"/a"}"""))
         val error = client.next(1).single().get("error")
 
-        assertEquals("internal", error.get("code").textValue())
+        assertEquals("internal", error.get("code").stringValue())
         val bytes = """{"id":2,"ok":true,"method":"join","result":{"initialValue":"","snapshotVersion":0,"readonly":false}}""".length +
             MAX_FRAME_BYTES
-        assertEquals("FrameTooLargeException: A frame of $bytes bytes exceeds the 67108864 byte limit", error.get("message").textValue())
+        assertEquals("FrameTooLargeException: A frame of $bytes bytes exceeds the 67108864 byte limit", error.get("message").stringValue())
         assertEquals(listOf("request failed"), log.texts)
     }
 
@@ -385,7 +385,7 @@ class ConnectionServerTest {
         client.send(request(2, "applyActions", """{"path":"/a","actions":[]}"""), request(3, "listDocuments"))
         val answers = client.next(2)
 
-        assertEquals("internal", answers[0].get("error").get("code").textValue())
+        assertEquals("internal", answers[0].get("error").get("code").stringValue())
         assertTrue(answers[1].get("ok").booleanValue())
         assertEquals(listOf("request failed" to bug), log.lines.take(1))
         assertFalse(client.channel.isDestroyed || client.channel.isOutputShutdown)
@@ -418,7 +418,7 @@ class ConnectionServerTest {
 
         val refusal = """{"code":"outsideWorkspace","message":"$path is neither inside a workspace folder nor an open document"}"""
         assertEquals(methods.map { refusal }, answers.map { HubJson.stringify(it.get("error")) })
-        assertEquals(methods, answers.map { it.get("method").textValue() })
+        assertEquals(methods, answers.map { it.get("method").stringValue() })
         assertEquals(emptyList<RecordingHandler.Call>(), handler.calls)
         val touched = env.fs.calls.map { it.op }.toSet()
         assertEquals(setOf(FakeOp.REAL_PATH, FakeOp.LSTAT), touched)
@@ -472,7 +472,7 @@ class ConnectionServerTest {
         peer.notify(HubNotification.Actions("/a", nested as ArrayNode))
         peer.notify(HubNotification.DocumentClosed("/a"))
 
-        assertEquals("documentClosed", client.next(1).single().get("method").textValue())
+        assertEquals("documentClosed", client.next(1).single().get("method").stringValue())
         assertEquals(listOf("request failed", "request failed"), log.texts)
         assertTrue(log.lines[0].second is IllegalArgumentException)
         assertTrue(log.lines[1].second is StackOverflowError)
@@ -494,8 +494,8 @@ class ConnectionServerTest {
 
         assertEquals(1, sender.next(1).single().get("result").get("webviews").intValue())
         val relayed = receiver.next(1).single()
-        assertEquals("/real/a", relayed.get("params").get("path").textValue())
-        assertEquals(text.length, relayed.get("params").get("actions").get(0).get("payload").get("value").textValue().length)
+        assertEquals("/real/a", relayed.get("params").get("path").stringValue())
+        assertEquals(text.length, relayed.get("params").get("actions").get(0).get("payload").get("value").stringValue().length)
     }
 
     @Test
@@ -513,7 +513,7 @@ class ConnectionServerTest {
 
         release()
         draining.get(5, TimeUnit.SECONDS)
-        assertEquals(listOf("/a", "/b"), client.fresh().map { it.get("params").get("path").textValue() })
+        assertEquals(listOf("/a", "/b"), client.fresh().map { it.get("params").get("path").stringValue() })
         assertTrue(peer.drain().isDone)
     }
 
@@ -576,7 +576,7 @@ class ConnectionServerTest {
         drains.forEach { it.get(5, TimeUnit.SECONDS) }
         awaitUntil(message = "the output ended") { client.channel.isOutputShutdown }
         assertEquals("no write after the end", 0, client.channel.lateWrites)
-        val paths = client.fresh().map { it.get("params").get("path").textValue() }
+        val paths = client.fresh().map { it.get("params").get("path").stringValue() }
         assertTrue("frames went out before the end", paths.size >= perThread * 3 / 2)
         val byWriter = paths.groupBy({ it.split('/')[1].toInt() }, { it.split('/')[2].toInt() })
         for ((writer, sent) in byWriter) {
@@ -598,7 +598,7 @@ class ConnectionServerTest {
         client.send(request(2, "listDocuments"))
         client.settle()
 
-        assertEquals(listOf("/a"), client.fresh().map { it.get("params").get("path").textValue() })
+        assertEquals(listOf("/a"), client.fresh().map { it.get("params").get("path").stringValue() })
         assertTrue(client.channel.isOutputShutdown)
         assertFalse(client.channel.isDestroyed)
         assertEquals("only the listDocuments that found the peer", 1, handler.calls.size)
@@ -627,6 +627,19 @@ class ConnectionServerTest {
         assertEquals(1, client.channel.closeCount)
         assertEquals(emptyList<RecordingHandler.Call>(), handler.calls)
         assertEquals(listOf("refused a hello with a token that is not in the lock file"), log.texts)
+    }
+
+    @Test
+    fun `hangs up on a first frame whose method is not a string`() {
+        val client = connect()
+
+        client.send("""{"id":1,"method":1,"params":{}}""")
+        client.settle()
+
+        assertEquals(emptyList<JsonNode>(), client.fresh())
+        assertTrue(client.channel.isDestroyed)
+        assertEquals(emptyList<RecordingHandler.Call>(), handler.calls)
+        assertEquals(listOf("hung up on a peer whose first frame was not a hello"), log.texts)
     }
 
     @Test
@@ -726,7 +739,7 @@ class ConnectionServerTest {
         release()
         client.connection.finished.get(5, TimeUnit.SECONDS)
 
-        assertEquals(listOf("/a"), client.fresh().map { it.get("params").get("path").textValue() })
+        assertEquals(listOf("/a"), client.fresh().map { it.get("params").get("path").stringValue() })
         assertTrue(client.channel.isDestroyed)
         assertFalse(client.channel.isOutputShutdown)
     }

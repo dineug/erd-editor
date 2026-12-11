@@ -1,6 +1,6 @@
 package com.github.dineug.erdeditorintellijplugin.hub
 
-import com.fasterxml.jackson.databind.JsonNode
+import tools.jackson.databind.JsonNode
 
 /**
  * One hub's lock, the fields in the order serializeLock writes them. pipe and token are empty and
@@ -56,15 +56,15 @@ fun parseLock(raw: String): LockRecord? {
         ide = node.text("ide") ?: return null,
         version = node.text("version") ?: return null,
         protocolVersion = node.get("protocolVersion")
-            ?.takeIf(HubJson::isSafeInteger)?.asDouble()?.toLong() ?: return null,
+            ?.takeIf(HubJson::isSafeInteger)?.let(HubJson::numberOf)?.toLong() ?: return null,
         token = node.text("token") ?: return null,
         hub = node.get("hub")?.takeIf(JsonNode::isBoolean)?.booleanValue() ?: return null,
     )
 }
 
-private fun JsonNode.text(key: String): String? = get(key)?.takeIf(JsonNode::isTextual)?.textValue()
+private fun JsonNode.text(key: String): String? = get(key)?.takeIf(JsonNode::isString)?.stringValue()
 
 private fun JsonNode.texts(key: String): List<String>? {
     val array = get(key)?.takeIf(JsonNode::isArray) ?: return null
-    return array.map { if (it.isTextual) it.textValue() else return null }
+    return array.values().map { if (it.isString) it.stringValue() else return null }
 }
