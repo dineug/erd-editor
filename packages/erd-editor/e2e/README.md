@@ -693,7 +693,7 @@ the main button arms the drag, and a Flow card's rows never drag. Drive it with
 
 Native drag-and-drop survives in the DOM panels only — the table-properties
 index column list and the settings column order — through `fromShadowDraggable`,
-which is `throttleTime(300)` then `debounceTime(50)`. `locator.dragTo()` drops
+which is `throttle(300)` then `debounce(50)`. `locator.dragTo()` drops
 too fast for it, and a real mouse sends a dragover only when it moves, so
 `support/listDrag.ts` drives such a list from inside the page, one dragover a
 frame, and reads back every painted frame. The held row takes no part in the
@@ -757,7 +757,7 @@ cost when you hit them blind.
   or a box in the same tick as the interaction that changed it. (The public
   element methods — `setInitialValue`, `value =`, `clear` — use `dispatchSync`
   and _are_ synchronous, but they still leave the paint to the next frame.)
-- The outward `change` event is `debounceTime(200)`. It is not an assertion
+- The outward `change` event is `debounce(200)`. It is not an assertion
   target; `el.runtimeValue` is.
 - Relationship side effects land on later ticks: the FK `ui.keys` bit and
   `identification` in the microtask after the batch, `startRelationshipType`

@@ -78,7 +78,7 @@ const Shell: FC<EditorProps> = (props, ctx) => {
   useKeyBindingMap(ctx, root);
 
   const handleKeydown = (event: KeyboardEvent) => {
-    app.value.keydown$.next(event);
+    app.value.keydown$.push(event);
   };
 
   return () => (
@@ -367,7 +367,7 @@ describe('the group menu', () => {
         g1: SelectType.tableGroup,
       });
 
-      editor.app.shortcut$.next({
+      editor.app.shortcut$.push({
         type: KeyBindingName.stop,
         event: new KeyboardEvent('keydown'),
       });

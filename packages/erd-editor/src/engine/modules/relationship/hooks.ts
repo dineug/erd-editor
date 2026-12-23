@@ -1,9 +1,9 @@
+import { Stream, type Wait } from '@dineug/fx';
 import type { AnyAction } from '@dineug/r-html';
 import { isNil, isString } from 'es-toolkit';
-import { asapScheduler, filter, observeOn, tap, throttle, timer } from 'rxjs';
 
 import { LockSettingType, NameViewMode, Show } from '@/constants/schema';
-import type { Hook, HookEffect } from '@/engine/hooks';
+import { effect, type Hook, type HookEffect, HookStore } from '@/engine/hooks';
 import { DictionaryKind } from '@/engine/modules/dictionary/actions';
 import {
   addDictionaryAction,
@@ -89,31 +89,25 @@ import {
  * bits are read: a headless peer writes its file one scheduler turn after a
  * batch, and a flag read on a timer reached that file only with the next write.
  */
-const identificationHook: HookEffect = (action$, getState) =>
-  action$
-    .pipe(
-      throttle(() => timer(0, asapScheduler), {
-        leading: false,
-        trailing: true,
-      })
-    )
-    .subscribe(() => recalculateIdentification(getState()));
+const identificationHook: HookEffect = action$ =>
+  Stream.context(HookStore).flatMap(({ getState }) =>
+    action$
+      .throttle('microtask', { leading: false, trailing: true })
+      .tap(effect(() => recalculateIdentification(getState())))
+  );
 
 /**
  * The same one microtask later, behind the not null a key turned on sets in the
  * microtask after its batch: read before it, a batch keying two end columns at
  * once left the relationship ringed.
  */
-const startRelationshipHook: HookEffect = (action$, getState) =>
-  action$
-    .pipe(
-      throttle(() => timer(0, asapScheduler), {
-        leading: false,
-        trailing: true,
-      }),
-      observeOn(asapScheduler)
-    )
-    .subscribe(() => recalculateStartRelationshipType(getState()));
+const startRelationshipHook: HookEffect = action$ =>
+  Stream.context(HookStore).flatMap(({ getState }) =>
+    action$
+      .throttle('microtask', { leading: false, trailing: true })
+      .delay('microtask')
+      .tap(effect(() => recalculateStartRelationshipType(getState())))
+  );
 
 /**
  * Actions that move something without changing what it contains. Every other
@@ -131,8 +125,8 @@ const isMoveOnly = arrayHas<string>([
  * streams keeps 5 ms, so a drag sorts about once a frame; anything else, the
  * undo of that drag included, sorts in a microtask, before the frame drawing it.
  */
-const sortWindow = ({ tags }: AnyAction) =>
-  !isNil(tags) && bHas(tags, Tag.drag) ? timer(5) : timer(0, asapScheduler);
+const sortWindow = ({ tags }: AnyAction): Wait =>
+  !isNil(tags) && bHas(tags, Tag.drag) ? 5 : 'microtask';
 
 /**
  * The actions that add, drop, reshape or renumber an alternate key, whose mark
@@ -198,29 +192,33 @@ const reachesLayout = (
   return true;
 };
 
-const relationshipSortHook: HookEffect = (action$, getState, ctx) =>
-  action$
-    .pipe(
+const relationshipSortHook: HookEffect = action$ =>
+  Stream.context(HookStore).flatMap(({ getState, context }) =>
+    action$
       // An index changes no width while the marks are hidden, and a checkbox
       // in the Indexes tab would otherwise sort the whole document.
-      filter(
+      .filter(
         action =>
           (!isAlternateKeyAction(action.type) ||
             bHas(getState().settings.show, Show.columnAlternateKey)) &&
           !isPaintOnlyToggle(action) &&
           reachesLayout(action, getState())
-      ),
+      )
       // Invalidation reads every action, the sort reads one per window. Putting
       // this after the throttle would drop the width-changing action whenever
       // it shared a window with a move.
-      tap(action => {
+      .tap(action => {
         if (!isMoveOnly(action.type)) invalidateTableWidths();
-      }),
-      throttle(sortWindow, { leading: false, trailing: true })
-    )
-    .subscribe(() => {
-      relationshipSort(getState(), 'document', { route: ctx.routes !== false });
-    });
+      })
+      .throttle(sortWindow, { leading: false, trailing: true })
+      .tap(
+        effect(() => {
+          relationshipSort(getState(), 'document', {
+            route: context.routes !== false,
+          });
+        })
+      )
+  );
 
 /**
  * Document actions a view's geometry never sees: no memo, alternate key mark,
@@ -356,15 +354,15 @@ const VIEW_SOURCES: ViewSource[] = [ViewKind.flow];
  * the points it places them. The document sort above is untouched: this runs
  * beside it for every view a scene is drawing, active or not, and only for what that view shows.
  */
-const viewRelationshipSortHook: HookEffect = (action$, getState) => {
-  const lastRead: Record<ViewSource, Set<string>> = {
-    flow: new Set(),
-  };
-  const pending = new Set<ViewSource>();
+const viewRelationshipSortHook: HookEffect = action$ =>
+  Stream.context(HookStore).flatMap(({ getState }) => {
+    const lastRead: Record<ViewSource, Set<string>> = {
+      flow: new Set(),
+    };
+    const pending = new Set<ViewSource>();
 
-  return action$
-    .pipe(
-      filter(action => {
+    return action$
+      .filter(action => {
         const state = getState();
         // A word or a term commit would otherwise lay every view out again.
         if (!reachesLayout(action, state)) return false;
@@ -380,22 +378,23 @@ const viewRelationshipSortHook: HookEffect = (action$, getState) => {
           }
         }
         return touched;
-      }),
-      throttle(sortWindow, { leading: false, trailing: true })
-    )
-    .subscribe(() => {
-      const state = getState();
-      const sources = [...pending];
-      pending.clear();
+      })
+      .throttle(sortWindow, { leading: false, trailing: true })
+      .tap(
+        effect(() => {
+          const state = getState();
+          const sources = [...pending];
+          pending.clear();
 
-      for (const source of sources) {
-        if (!isViewShown(state, source)) continue;
+          for (const source of sources) {
+            if (!isViewShown(state, source)) continue;
 
-        relationshipSort(state, source);
-        lastRead[source] = shownIds(state, source);
-      }
-    });
-};
+            relationshipSort(state, source);
+            lastRead[source] = shownIds(state, source);
+          }
+        })
+      );
+  });
 
 /** Every document action after which the connectors are laid out again. */
 const layoutActions = [

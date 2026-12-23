@@ -1,4 +1,5 @@
 import { query } from '@dineug/erd-editor-schema';
+import { Subject } from '@dineug/fx';
 import {
   DOMTemplateLiterals,
   FC,
@@ -6,7 +7,6 @@ import {
   observable,
   useProvider,
 } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import {
   afterEach,
   beforeEach,
@@ -106,7 +106,7 @@ const Wrapper: FC<WrapperProps> = (props, ctx) => {
     show: true,
     x: 0,
     y: 0,
-    change$: new Subject(),
+    change$: Subject.make(),
   });
   useProvider(ctx, contextMenuRootContext, state);
 
@@ -669,13 +669,13 @@ describe('ErdContextMenu / ERD type', () => {
   it('closes the menu on the stop shortcut only', async () => {
     await mountMenu();
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.addTable,
       event: new KeyboardEvent('keydown'),
     });
     expect(onClose).not.toHaveBeenCalled();
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown'),
     });
@@ -685,7 +685,7 @@ describe('ErdContextMenu / ERD type', () => {
   it('closes the menu on the key its Delete row names, which takes away what it was raised over', async () => {
     await mountMenu({ type: ErdContextMenuType.memo, memoId: 'memo-1' });
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.removeSelection,
       event: new KeyboardEvent('keydown', { key: 'Delete' }),
     });

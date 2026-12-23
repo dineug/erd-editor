@@ -297,7 +297,7 @@ async function setup({
         tabindex="-1"
         style={{ width: `${host.width}px`, height: `${HEIGHT}px` }}
         on:keydown={(event: KeyboardEvent) =>
-          current.value.keydown$.next(event)
+          current.value.keydown$.push(event)
         }
         on:copy={(event: ClipboardEvent) =>
           current.value.emitter.emit(copyAction({ event }))
@@ -323,7 +323,7 @@ async function setup({
   const unsubscribe = app.store.subscribe(actions => {
     fixture.batches.push(actions);
   });
-  const shortcut = app.shortcut$.subscribe(({ type }) => {
+  const disposeShortcut = app.shortcut$.subscribe(({ type }) => {
     fixture.shortcuts.push(type);
   });
   const off = app.emitter.on({
@@ -355,7 +355,7 @@ async function setup({
     render(globals, null);
     providers.forEach(provider => provider.destroy());
     unsubscribe();
-    shortcut.unsubscribe();
+    disposeShortcut();
     off();
     element.remove();
     app.store.destroy();

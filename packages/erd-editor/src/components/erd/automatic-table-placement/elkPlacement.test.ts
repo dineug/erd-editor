@@ -86,7 +86,7 @@ async function clickCancel(toast: Toast) {
 }
 
 function pressStop(app: AppContext) {
-  app.shortcut$.next({
+  app.shortcut$.push({
     type: KeyBindingName.stop,
     event: new KeyboardEvent('keydown', { key: 'Escape' }),
   });

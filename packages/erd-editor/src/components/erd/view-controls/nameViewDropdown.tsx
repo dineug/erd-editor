@@ -1,3 +1,4 @@
+import { Stream } from '@dineug/fx';
 import {
   createRef,
   type DOMTemplateLiterals,
@@ -6,7 +7,6 @@ import {
   onUpdated,
   ref,
 } from '@dineug/r-html';
-import { fromEvent } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { nameViewOptions } from '@/components/erd/nameViewOptions';
@@ -21,6 +21,7 @@ import { useUnmounted } from '@/hooks/useUnmounted';
 import type { Ctx, ValuesType } from '@/internal-types';
 import { middlePanPress$ } from '@/utils/globalEventObservable';
 import { KeyBindingName } from '@/utils/keyboard-shortcut';
+import { joinDispose } from '@/utils/subscription';
 
 import * as styles from './nameViewDropdown.styles';
 
@@ -115,11 +116,10 @@ export function useNameViewDropdown(ctx: Ctx): NameViewDropdown {
    * as the target of every press inside, the menu's own included.
    */
   function listen(root: Node) {
-    const presses = [
-      fromEvent(root, 'mousedown').subscribe(handlePress),
-      middlePanPress$(root).subscribe(handlePress),
-    ];
-    stopListening = () => presses.forEach(press => press.unsubscribe());
+    stopListening = joinDispose(
+      Stream.fromEvent(root, 'mousedown').subscribe(handlePress),
+      middlePanPress$(root).subscribe(handlePress)
+    );
   }
 
   onMounted(() => {

@@ -5,7 +5,7 @@
 
 ## Purpose
 
-`src/engine/` is the editor's store: the action modules under `modules/` with their reducers and undo entries, the action type lists in `actions.ts`, the rx operators and the stores. Reducers merge through the LWW operators of `@dineug/erd-editor-schema`, so peers that hear the same actions in another order hold the same document. A change here keeps three things in step: the action type lists, the file form a host compares for `changed`, and the `actions$` barrels `mcp-server` builds its tools from. The same features have rules in `src/utils/AGENTS.md` (imports, appends, duplicates), `src/services/AGENTS.md` (automatic placement) and `src/peer/AGENTS.md` (the `peer.js` entry and its graph). Others are in `src/components/erd/AGENTS.md` (table groups in the scene), `src/components/schema-sql/AGENTS.md` (the Schema SQL tab) and `src/utils/schema-sql/AGENTS.md` (the constraint names the SQL writers build).
+`src/engine/` is the editor's store: the action modules under `modules/` with their reducers and undo entries, the action type lists in `actions.ts`, the batch operators of `rx-operators/` and the stores. Reducers merge through the LWW operators of `@dineug/erd-editor-schema`, so peers that hear the same actions in another order hold the same document. A change here keeps three things in step: the action type lists, the file form a host compares for `changed`, and the `actions$` barrels `mcp-server` builds its tools from. The same features have rules in `src/utils/AGENTS.md` (imports, appends, duplicates), `src/services/AGENTS.md` (automatic placement) and `src/peer/AGENTS.md` (the `peer.js` entry and its graph). Others are in `src/components/erd/AGENTS.md` (table groups in the scene), `src/components/schema-sql/AGENTS.md` (the Schema SQL tab) and `src/utils/schema-sql/AGENTS.md` (the constraint names the SQL writers build).
 
 ## Making a Change
 
@@ -25,6 +25,7 @@
 | `geometryRegisters.ts` | The geometry registers' names (`POSITION_REGISTER`, `SIZE_REGISTER`, `VIEWPORT_REGISTER`, `ViewportRegister`) and `isOwnStep` (Geometry registers) |
 | `rx-operators/createSharedStreamActionsCompressor.ts` | The outbound compressor, deep-imported: presence throttled, a drag's and a pan's steps sent absolute, every other stream as the redo of its group (Geometry registers) |
 | `stream-flush.ts` | Flushes history first, then the outbound pipe |
+| `hooks.ts`, `store-hooks.ts` | A module's hook, `(action$) => Stream`, which reads the store as the `HookStore` service, and `createHooks`, the one place that provides it and subscribes. A hook's work goes through `effect`, since a throw in `.tap` itself would end the hook's stream, where `effect` reports it and the hook wakes on the next action |
 | `settle.ts` | `settleDocument`, what both load reducers derive before they return |
 | `replication-store.ts` | `createReplicationStore`, the replica whose `change` carries `changed` |
 | `peer-store.ts` | `createPeerStore`, the store `peer.js` exports, with its labelled undo units |
@@ -394,7 +395,7 @@ The peer entry's Node and import rules and its key set spec: `src/peer/AGENTS.md
   - `setInitialValue` and `reseed` forget all of them.
 - **`manualStreamFlush` closes a stream group on demand.** `createRxStore(context, { manualStreamFlush })` and `createSharedStore(store, config, { manualStreamFlush })` close a stream group (a drag, a pan, a zoom, a colour stroke, a memo resize) on `flushStreamBuffers()`. That replaces `groupByStreamActions`' 200 ms quiet period. The flush goes through `flushOnNotifier` over a `Subject` the store owns.
   - Each store owns its tick count too. The rx-store has one, in its single history stage. The shared store has `FLUSH_TICKS = 2`: its compressor stands on each side of the circuit breaker, and its second stage arms too late for the first tick.
-  - So `stream-flush.ts` flushes history first, then the outbound pipe, and knows neither the count nor an rxjs type.
+  - So `stream-flush.ts` flushes history first, then the outbound pipe, and knows neither the count nor a stream type.
   - Without the flag the rx-store's `flushStreamBuffers` is a no-op and the editor keeps its timing. A drag, a pan or a zoom reaches peers 200 ms after its last step: the first stage sends it absolute, which the second passes through (Geometry registers). A colour stroke or a memo resize waits out both stages' 200 ms, 400 ms.
   - The shared store's flush still works there (`quietPeriodOrNotifier`: the quiet period or the flush, whichever comes first). So a host can send a drag still held back before it lets the store go, and the shared store sends what it holds before it answers a join (Geometry registers). `obsidian-plugin` does when a tab closes, so the other tabs of its file keep what it held, and the element does for every shared store it handed out as it turns readonly (Screen-only settings).
   - The shared store takes the option as an internal third argument (`SharedStoreInternalOptions`). So neither `SharedStoreConfig` nor the config `getSharedStore` takes carries a stream option.

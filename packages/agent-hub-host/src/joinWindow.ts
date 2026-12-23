@@ -19,7 +19,7 @@ export type JoinPeer = {
 /** Dropped actions counted by source, then by action type. */
 export type DropCounts = Partial<Record<ActionSource, Record<string, number>>>;
 
-/** The debounceTime on the replica's change stream, the least a save can lag a batch. */
+/** The debounce on the replica's change stream, the least a save can lag a batch. */
 export const REPLICA_DEBOUNCE_MS = 200;
 
 /**

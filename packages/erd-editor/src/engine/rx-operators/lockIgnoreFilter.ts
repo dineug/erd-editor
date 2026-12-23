@@ -1,9 +1,10 @@
 import { isSettingLocked } from '@dineug/erd-editor-schema';
+import type { Stream } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Observable } from 'rxjs';
 
 import { LockSettingActionTypes } from '@/engine/actions';
 import { notEmptyActions } from '@/engine/rx-operators/notEmptyActions';
+import { safely } from '@/engine/rx-operators/safely';
 
 /**
  * Drops each setting action whose lock is on, read as the batch passes: it
@@ -15,14 +16,8 @@ export const lockIgnoreFilter = (getLockSettings: () => number) => {
     return !lock || !isSettingLocked(lockSettings, lock);
   };
 
-  return (source$: Observable<Array<AnyAction>>) =>
-    new Observable<Array<AnyAction>>(subscriber =>
-      source$.subscribe({
-        next: actions => {
-          subscriber.next(actions.filter(predicate(getLockSettings())));
-        },
-        error: err => subscriber.error(err),
-        complete: () => subscriber.complete(),
-      })
-    ).pipe(notEmptyActions);
+  return (self: Stream<Array<AnyAction>, never, never>) =>
+    self
+      .map(safely(actions => actions.filter(predicate(getLockSettings()))))
+      .through(notEmptyActions);
 };

@@ -1,9 +1,10 @@
+import { Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject, Subscription } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 
 import { RelationshipType } from '@/constants/schema';
 import { Clock } from '@/engine/clock';
+import { HookStore } from '@/engine/hooks';
 import {
   drawStartAddRelationshipAction,
   drawStartRelationshipAction,
@@ -20,12 +21,19 @@ const RELATIONSHIP = 'relationship-a';
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-const running: Subscription[] = [];
+const running: Array<() => void> = [];
 
 function runHook(store: Store) {
   const [, effect] = hooks[0];
-  const action$ = new Subject<AnyAction>();
-  running.push(effect(action$, () => store.state, store.context));
+  const action$ = Subject.make<AnyAction>();
+  running.push(
+    effect(action$)
+      .provide(HookStore, {
+        getState: () => store.state,
+        context: store.context,
+      })
+      .subscribe()
+  );
   return { action$ };
 }
 
@@ -90,9 +98,7 @@ function createFixture() {
 }
 
 afterEach(() => {
-  running
-    .splice(0, running.length)
-    .forEach(subscription => subscription.unsubscribe());
+  running.splice(0, running.length).forEach(unsubscribe => unsubscribe());
 });
 
 describe('table/hooks, a draw out of a removed table', () => {
@@ -107,7 +113,7 @@ describe('table/hooks, a draw out of a removed table', () => {
 
     const remove = removeTableAction({ id: tableId });
     store.dispatchSync(remove);
-    action$.next(remove);
+    action$.push(remove);
     await delay(0);
 
     return store;

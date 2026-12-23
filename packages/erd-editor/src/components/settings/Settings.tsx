@@ -37,6 +37,7 @@ import { fontSize6 } from '@/styles/typography.styles';
 import { onPrevent } from '@/utils/domEvent';
 import { FlipAnimation } from '@/utils/flipAnimation';
 import { fromShadowDraggable } from '@/utils/rx-operators/fromShadowDraggable';
+import { onComplete } from '@/utils/subscription';
 import {
   maxWidthCommentInRange,
   toMaxWidthCommentFormat,
@@ -104,10 +105,10 @@ const Settings: FC<SettingsProps> = (props, ctx) => {
       next: target => {
         handleChangeColumnOrderAction(columnType, Number(target));
       },
-      complete: () => {
+      terminate: onComplete(() => {
         $target.classList.remove('dragging');
         elements.forEach(el => el.classList.remove('none-hover'));
-      },
+      }),
     });
   };
 

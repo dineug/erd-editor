@@ -476,7 +476,7 @@ describe('TimeTravel', () => {
     it('closes on the stop shortcut from the origin app', async () => {
       const { originApp, onClose } = await setup();
 
-      originApp.shortcut$.next({
+      originApp.shortcut$.push({
         type: KeyBindingName.stop,
         event: new KeyboardEvent('keydown'),
       });
@@ -487,7 +487,7 @@ describe('TimeTravel', () => {
     it('ignores any other shortcut', async () => {
       const { originApp, onClose } = await setup();
 
-      originApp.shortcut$.next({
+      originApp.shortcut$.push({
         type: KeyBindingName.undo,
         event: new KeyboardEvent('keydown'),
       });

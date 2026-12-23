@@ -1,15 +1,6 @@
+import { reportUnhandledError, type Stream } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import {
-  buffer,
-  debounceTime,
-  groupBy,
-  map,
-  mergeMap,
-  MonoTypeOperatorFunction,
-  Observable,
-} from 'rxjs';
 
-import { notEmptyActions } from '@/engine/rx-operators/notEmptyActions';
 import { arrayHas } from '@/utils/arrayHas';
 import { bHas } from '@/utils/bit';
 
@@ -23,7 +14,9 @@ type Regroup = [string, Array<string> | ReadonlyArray<string>, number?];
 type HasRegroup = [string, (action: AnyAction) => boolean];
 
 /** Runs on a stream group's batches; each value it emits closes the buffer. */
-export type StreamBufferOperator = MonoTypeOperatorFunction<Array<AnyAction>>;
+export type StreamBufferOperator = (
+  self: Stream<Array<AnyAction>, never, never>
+) => Stream<Array<AnyAction>, never, never>;
 
 const createToKey =
   (has: (type: string) => boolean, hasRegroups: HasRegroup[]) =>
@@ -36,6 +29,23 @@ const createToKey =
         : NONE_STREAM_KEY;
   };
 
+/**
+ * Splits a batch into one per key, in the order the keys first come. A batch
+ * that throws is reported and leaves none, as safely drops one whole.
+ */
+const splitByKey =
+  (toKey: (action: AnyAction) => string) =>
+  (actions: Array<AnyAction>): Array<Array<AnyAction>> => {
+    const groups: Record<string, Array<AnyAction>> = {};
+    try {
+      for (const action of actions) (groups[toKey(action)] ??= []).push(action);
+    } catch (error) {
+      reportUnhandledError(error);
+      return [];
+    }
+    return Object.values(groups);
+  };
+
 const hasTag = (action: AnyAction, tag?: number) =>
   tag !== undefined &&
   typeof action.tags === 'number' &&
@@ -44,7 +54,8 @@ const hasTag = (action: AnyAction, tag?: number) =>
 export const groupByStreamActions = (
   streamActionTypes: Array<string> | ReadonlyArray<string>,
   regroups: Regroup[] = [],
-  bufferClosingNotifierOperator: StreamBufferOperator = debounceTime(200)
+  bufferClosingNotifierOperator: StreamBufferOperator = self =>
+    self.debounce(200)
 ) => {
   const has = arrayHas(streamActionTypes);
   const hasRegroups: HasRegroup[] = regroups.map(([key, types, tag]) => {
@@ -53,38 +64,16 @@ export const groupByStreamActions = (
   });
   const toKey = createToKey(has, hasRegroups);
 
-  return (source$: Observable<Array<AnyAction>>) =>
-    new Observable<Array<AnyAction>>(subscriber =>
-      source$.subscribe({
-        next: actions => {
-          const group = actions.reduce(
-            (acc, action) => {
-              const key = toKey(action);
-              if (!acc[key]) {
-                acc[key] = [];
-              }
-
-              acc[key].push(action);
-              return acc;
-            },
-            {} as Record<string, Array<AnyAction>>
-          );
-
-          Object.values(group).forEach(actions => subscriber.next(actions));
-        },
-        error: err => subscriber.error(err),
-        complete: () => subscriber.complete(),
-      })
-    ).pipe(
-      notEmptyActions,
-      groupBy(actions => toKey(actions[0])),
-      mergeMap(group$ =>
-        group$.key === NONE_STREAM_KEY
-          ? group$
-          : group$.pipe(
-              buffer(group$.pipe(bufferClosingNotifierOperator)),
-              map(buff => buff.flat())
-            )
-      )
-    );
+  return (self: Stream<Array<AnyAction>, never, never>) =>
+    self
+      .map(splitByKey(toKey))
+      .flat()
+      .groupBy(actions => toKey(actions[0]))
+      .flatMap(({ key, stream }) =>
+        key === NONE_STREAM_KEY
+          ? stream
+          : stream
+              .buffer(stream.through(bufferClosingNotifierOperator))
+              .map(buff => buff.flat())
+      );
 };

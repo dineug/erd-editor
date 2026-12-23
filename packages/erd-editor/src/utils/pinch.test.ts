@@ -109,7 +109,7 @@ describe('createPinch', () => {
   let steps: Pinch[];
   let begun: TouchPoint[];
   let declined: boolean;
-  let listening: { unsubscribe: () => void } | null;
+  let listening: (() => void) | null;
 
   const setup = (interactive?: () => boolean) => {
     const pinch = createPinch(
@@ -136,7 +136,7 @@ describe('createPinch', () => {
   });
 
   afterEach(() => {
-    listening?.unsubscribe();
+    listening?.();
     window.dispatchEvent(touch('touchend', []));
     box.remove();
   });
@@ -292,7 +292,7 @@ describe('createPinch', () => {
         ])
       );
 
-      listening?.unsubscribe();
+      listening?.();
       window.dispatchEvent(
         touch('touchmove', [
           { x: 0, y: 0 },

@@ -1,5 +1,3 @@
-import { take } from 'rxjs';
-
 import type { Point } from '@/internal-types';
 import {
   isMainButtonPress,
@@ -58,7 +56,7 @@ export function onClickRelease(evt: Event, done: () => void): void {
   const from = pointOf(evt);
   if (!from || isMultiTouch(evt)) return;
 
-  moveEnd$.pipe(take(1)).subscribe(end => {
+  moveEnd$.take(1).subscribe(end => {
     const to = isLift(end) ? pointOf(end) : null;
     if (to && isClick(from, to)) done();
   });

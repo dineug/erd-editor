@@ -21,12 +21,7 @@ import {
 const ENTRY = join(SOURCE_ROOT, 'peer', 'index.ts');
 
 /** The runtime dependencies the built engine chunks import, and no others. */
-const BARE_ALLOWLIST = new Set([
-  'es-toolkit',
-  'es-toolkit/compat',
-  'graphql',
-  'rxjs',
-]);
+const BARE_ALLOWLIST = new Set(['es-toolkit', 'es-toolkit/compat', 'graphql']);
 
 const manifest = JSON.parse(
   readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')
@@ -79,13 +74,14 @@ describe('peer source graph (AC-B5)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('names the four workspace libraries it inlines, none of them in dependencies', () => {
+  it('names the five workspace libraries it inlines, none of them in dependencies', () => {
     const named = inlinedWorkspaceLibraries
       .filter(name => graph.bare.has(name))
       .sort();
 
     expect(named).toEqual([
       '@dineug/erd-editor-schema',
+      '@dineug/fx',
       '@dineug/r-html',
       '@dineug/schema-sql-parser',
       '@dineug/uuid',

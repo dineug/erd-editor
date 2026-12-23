@@ -1,11 +1,14 @@
-import { debounceTime, fromEvent, merge, takeUntil, throttleTime } from 'rxjs';
+import { Stream } from '@dineug/fx';
 
 export const fromDraggable = (elements: Element[]) =>
-  merge(
+  Stream.merge(
     ...elements.map(el =>
-      fromEvent<DragEvent>(el, 'dragover').pipe(throttleTime(300))
+      Stream.fromEvent<DragEvent>(el, 'dragover').throttle(300)
     )
-  ).pipe(
-    debounceTime(50),
-    takeUntil(merge(...elements.map(el => fromEvent<DragEvent>(el, 'dragend'))))
-  );
+  )
+    .debounce(50)
+    .takeUntil(
+      Stream.merge(
+        ...elements.map(el => Stream.fromEvent<DragEvent>(el, 'dragend'))
+      )
+    );

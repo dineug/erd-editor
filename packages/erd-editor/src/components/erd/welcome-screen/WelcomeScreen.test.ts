@@ -119,9 +119,9 @@ async function setup(options: SetupOptions = {}) {
   const i18nProvider = options.i18n ? provideI18n(root, options.i18n) : null;
 
   const keydowns: KeyboardEvent[] = [];
-  const forward = (event: KeyboardEvent) => app.keydown$.next(event);
+  const forward = (event: KeyboardEvent) => app.keydown$.push(event);
   root.addEventListener('keydown', forward);
-  const subscription = app.keydown$.subscribe(event => keydowns.push(event));
+  const stopKeydowns = app.keydown$.subscribe(event => keydowns.push(event));
 
   // The theme and language buttons stand on the toolbar only while their prop
   // is on, as the real toolbar's do, so a prop turned on after the first
@@ -155,7 +155,7 @@ async function setup(options: SetupOptions = {}) {
   teardowns.push(() => {
     render(root, null);
     root.removeEventListener('keydown', forward);
-    subscription.unsubscribe();
+    stopKeydowns();
     appProvider.destroy();
     i18nProvider?.destroy();
     root.remove();

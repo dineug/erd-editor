@@ -270,7 +270,7 @@ describe('MapColumnsDialog opening and closing', () => {
     await mountDialog();
     await openCreate();
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown', { key: 'Escape' }),
     });

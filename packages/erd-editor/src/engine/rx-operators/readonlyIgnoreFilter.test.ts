@@ -1,5 +1,5 @@
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { Open } from '@/constants/open';
@@ -24,10 +24,10 @@ const openMap = (payload: Record<string, boolean>, tags?: number) => ({
 
 /** A readonly filter as the editor element's store builds it, and what it lets through. */
 function editorPipe(readonly = () => true) {
-  const source$ = new Subject<Array<AnyAction>>();
+  const source$ = Subject.make<Array<AnyAction>>();
   const emitted: Array<Array<AnyAction>> = [];
   source$
-    .pipe(
+    .through(
       readonlyIgnoreFilter(
         readonly,
         [Tag.shared],
@@ -67,10 +67,10 @@ describe('readonlyIgnoreFilter', () => {
   });
 
   it('passes every action through when not readonly', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(readonlyIgnoreFilter(() => false))
+      .through(readonlyIgnoreFilter(() => false))
       .subscribe(actions => emitted.push(actions));
 
     const batch = [
@@ -78,93 +78,93 @@ describe('readonlyIgnoreFilter', () => {
       action(ALLOWED),
       action('editor.selectAll'),
     ];
-    source$.next(batch);
+    source$.push(batch);
 
     expect(emitted).toEqual([batch]);
     expect(emitted[0]).toBe(batch);
   });
 
   it('drops document-changing actions when readonly', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(readonlyIgnoreFilter(() => true))
+      .through(readonlyIgnoreFilter(() => true))
       .subscribe(actions => emitted.push(actions));
 
     const allowed = action(ALLOWED);
-    source$.next([action(BLOCKED), allowed]);
+    source$.push([action(BLOCKED), allowed]);
 
     expect(emitted).toEqual([[allowed]]);
   });
 
   it('does not emit when readonly removes every action', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(readonlyIgnoreFilter(() => true))
+      .through(readonlyIgnoreFilter(() => true))
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([action(BLOCKED), action('memo.add')]);
+    source$.push([action(BLOCKED), action('memo.add')]);
 
     expect(emitted).toEqual([]);
   });
 
   it('lets a blocked action through when it carries a pass tag', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(readonlyIgnoreFilter(() => true, [Tag.shared]))
+      .through(readonlyIgnoreFilter(() => true, [Tag.shared]))
       .subscribe(actions => emitted.push(actions));
 
     const shared = action(BLOCKED, Tag.shared);
     const localOnly = action(BLOCKED, Tag.following);
     const untagged = action(BLOCKED);
-    source$.next([shared, localOnly, untagged]);
+    source$.push([shared, localOnly, untagged]);
 
     expect(emitted).toEqual([[shared]]);
   });
 
   it('re-reads the readonly flag on every emission', () => {
     let readonly = false;
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(readonlyIgnoreFilter(() => readonly))
+      .through(readonlyIgnoreFilter(() => readonly))
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([action(BLOCKED)]);
+    source$.push([action(BLOCKED)]);
     readonly = true;
-    source$.next([action(BLOCKED)]);
+    source$.push([action(BLOCKED)]);
     readonly = false;
-    source$.next([action(BLOCKED)]);
+    source$.push([action(BLOCKED)]);
 
     expect(emitted).toEqual([[action(BLOCKED)], [action(BLOCKED)]]);
   });
 
   it('drops each extra type it is given, and only while readonly', () => {
     let readonly = true;
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(readonlyIgnoreFilter(() => readonly, [], ['editor.select']))
+      .through(readonlyIgnoreFilter(() => readonly, [], ['editor.select']))
       .subscribe(actions => emitted.push(actions));
 
     const zoom = action(ALLOWED);
-    source$.next([action('editor.select'), action(BLOCKED), zoom]);
+    source$.push([action('editor.select'), action(BLOCKED), zoom]);
     readonly = false;
     const writable = [action('editor.select'), action(BLOCKED)];
-    source$.next(writable);
+    source$.push(writable);
 
     expect(emitted).toEqual([[zoom], writable]);
   });
 
   it('drops each action the extra predicate names, beside its lists', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     const named = action('editor.select');
     named.payload = { drop: true };
     source$
-      .pipe(
+      .through(
         readonlyIgnoreFilter(
           () => true,
           [],
@@ -175,23 +175,23 @@ describe('readonlyIgnoreFilter', () => {
       .subscribe(actions => emitted.push(actions));
 
     const kept = action('editor.select');
-    source$.next([named, action(BLOCKED), kept]);
+    source$.push([named, action(BLOCKED), kept]);
 
     expect(emitted).toEqual([[kept]]);
   });
 
   it('keeps every action that opens an edit without the extra list', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(readonlyIgnoreFilter(() => true, [Tag.shared]))
+      .through(readonlyIgnoreFilter(() => true, [Tag.shared]))
       .subscribe(actions => emitted.push(actions));
 
     const batch = [
       ...EditStateOpenActionTypes.map(type => action(type)),
       openMap({ [Open.mapColumns]: true }),
     ];
-    source$.next(batch);
+    source$.push(batch);
 
     expect(emitted).toEqual([batch]);
   });
@@ -201,7 +201,7 @@ describe('readonlyIgnoreFilter', () => {
       const { source$, emitted } = editorPipe();
       const zoom = action(ALLOWED);
 
-      source$.next([action(type), zoom]);
+      source$.push([action(type), zoom]);
 
       expect(emitted).toEqual([[zoom]]);
     });
@@ -210,7 +210,7 @@ describe('readonlyIgnoreFilter', () => {
       const { source$, emitted } = editorPipe();
       const batch = CLOSING_TYPES.map(type => action(type));
 
-      source$.next(batch);
+      source$.push(batch);
 
       expect(emitted).toEqual([batch]);
     });
@@ -219,7 +219,7 @@ describe('readonlyIgnoreFilter', () => {
       const { source$, emitted } = editorPipe();
       const batch = RAISING_TYPES.map(type => action(type));
 
-      source$.next(batch);
+      source$.push(batch);
 
       expect(emitted).toEqual([batch]);
     });
@@ -230,7 +230,7 @@ describe('readonlyIgnoreFilter', () => {
         const { source$, emitted } = editorPipe();
         const close = openMap({ [key]: false });
 
-        source$.next([openMap({ [key]: true }), close]);
+        source$.push([openMap({ [key]: true }), close]);
 
         expect(emitted).toEqual([[close]]);
       }
@@ -242,7 +242,7 @@ describe('readonlyIgnoreFilter', () => {
         const { source$, emitted } = editorPipe();
         const open = openMap({ [key]: true });
 
-        source$.next([open]);
+        source$.push([open]);
 
         expect(emitted).toEqual([[open]]);
       }
@@ -256,7 +256,7 @@ describe('readonlyIgnoreFilter', () => {
         [Open.timeTravel]: false,
       });
 
-      source$.next([
+      source$.push([
         openMap({ [Open.tableProperties]: true, [Open.timeTravel]: true }),
         closeAll,
       ]);
@@ -270,7 +270,7 @@ describe('readonlyIgnoreFilter', () => {
       const sharedOpen = openMap({ [Open.mapColumns]: true }, Tag.shared);
       const sharedChange = action(BLOCKED, Tag.shared);
 
-      source$.next([
+      source$.push([
         sharedEdit,
         action('editor.editMemo', Tag.following),
         sharedOpen,
@@ -288,7 +288,7 @@ describe('readonlyIgnoreFilter', () => {
         action(BLOCKED),
       ];
 
-      source$.next(batch);
+      source$.push(batch);
 
       expect(emitted).toEqual([batch]);
       expect(emitted[0]).toBe(batch);
@@ -296,19 +296,27 @@ describe('readonlyIgnoreFilter', () => {
   });
 
   it('propagates errors and completion', () => {
-    const error$ = new Subject<Array<AnyAction>>();
-    const onError = vi.fn();
-    error$.pipe(readonlyIgnoreFilter(() => true)).subscribe({ error: onError });
+    const error$ = Subject.make<Array<AnyAction>>();
     const err = new Error('boom');
-    error$.error(err);
-    expect(onError).toHaveBeenCalledWith(err);
+    const onError = vi.fn();
+    error$
+      .tap(() => {
+        throw err;
+      })
+      .through(readonlyIgnoreFilter(() => true))
+      .subscribe({ terminate: onError });
 
-    const complete$ = new Subject<Array<AnyAction>>();
+    error$.push([]);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      Exit.fail(Exit.unknownError(err))
+    );
+
+    const complete$ = Subject.make<Array<AnyAction>>();
     const onComplete = vi.fn();
     complete$
-      .pipe(readonlyIgnoreFilter(() => true))
-      .subscribe({ complete: onComplete });
-    complete$.complete();
-    expect(onComplete).toHaveBeenCalledTimes(1);
+      .through(readonlyIgnoreFilter(() => true))
+      .subscribe({ terminate: onComplete });
+    complete$.terminate(Exit.success);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(Exit.success);
   });
 });

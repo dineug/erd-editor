@@ -73,6 +73,7 @@ import {
   changeCanvasTypeAction,
   changeColumnNameCaseAction,
   changeDatabaseAction,
+  changeDatabaseNameAction,
   changeIgnoreSaveSettingsAction,
   changeLanguageAction,
   changeLockSettingsAction,
@@ -177,6 +178,20 @@ describe('createRxStore', () => {
     expect(typeof store.redo).toBe('function');
     expect(store.history.size).toBe(0);
     expect(Object.isFrozen(store)).toBe(true);
+  });
+
+  it('applies a dispatchSync made inside a store subscriber before it returns', () => {
+    const store = make(createContext());
+    let seen: string | null = null;
+    store.subscribe(actions => {
+      if (!actions.some(({ type }) => type === addTableAction.type)) return;
+      store.dispatchSync(changeDatabaseNameAction({ value: 'nested' }));
+      seen = store.state.settings.databaseName;
+    });
+
+    store.dispatchSync(addTable('t1'));
+
+    expect(seen).toBe('nested');
   });
 
   it('uses the injected history factory and applies the history limit', () => {
@@ -1855,7 +1870,7 @@ describe('createRxStore', () => {
       store.dispatchSync(addTable('t1'), unlock(LOCK_EVERY));
       vi.advanceTimersByTime(250);
       const changes: string[][] = [];
-      const subscription = store.change$.subscribe(actions =>
+      const unsubscribe = store.change$.subscribe(actions =>
         changes.push(actions.map(({ type }) => type))
       );
       const before = {
@@ -1882,7 +1897,7 @@ describe('createRxStore', () => {
         setReadonly: (value: boolean) => {
           readonly = value;
         },
-        stop: () => subscription.unsubscribe(),
+        stop: unsubscribe,
       };
     }
 
@@ -2005,7 +2020,7 @@ describe('createRxStore', () => {
       vi.useFakeTimers();
       const store = make(createContext());
       const seen: Array<Array<AnyAction>> = [];
-      const subscription = store.change$.subscribe(actions =>
+      const unsubscribe = store.change$.subscribe(actions =>
         seen.push(actions)
       );
 
@@ -2017,14 +2032,14 @@ describe('createRxStore', () => {
       expect(seen).toHaveLength(1);
       expect(seen[0].map(action => action.type)).toEqual(['table.add']);
 
-      subscription.unsubscribe();
+      unsubscribe();
     });
 
     it('ignores non-change actions', () => {
       vi.useFakeTimers();
       const store = make(createContext());
       const seen: Array<Array<AnyAction>> = [];
-      const subscription = store.change$.subscribe(actions =>
+      const unsubscribe = store.change$.subscribe(actions =>
         seen.push(actions)
       );
 
@@ -2034,7 +2049,7 @@ describe('createRxStore', () => {
       expect(seen).toHaveLength(1);
       expect(seen[0].map(action => action.type)).toEqual(['table.add']);
 
-      subscription.unsubscribe();
+      unsubscribe();
     });
 
     it('emits no scroll or zoom a readonly reader makes, though the viewport is unlocked', () => {
@@ -2045,7 +2060,7 @@ describe('createRxStore', () => {
       vi.advanceTimersByTime(250);
       readonly = true;
       const seen: Array<Array<AnyAction>> = [];
-      const subscription = store.change$.subscribe(actions =>
+      const unsubscribe = store.change$.subscribe(actions =>
         seen.push(actions)
       );
 
@@ -2066,7 +2081,7 @@ describe('createRxStore', () => {
         ['settings.changeZoomLevel'],
       ]);
 
-      subscription.unsubscribe();
+      unsubscribe();
     });
 
     it("emits only a peer's edit while readonly, none of the code settings and the database its reader changes", () => {
@@ -2082,7 +2097,7 @@ describe('createRxStore', () => {
       vi.advanceTimersByTime(250);
       readonly = true;
       const seen: Array<Array<AnyAction>> = [];
-      const subscription = store.change$.subscribe(actions =>
+      const unsubscribe = store.change$.subscribe(actions =>
         seen.push(actions)
       );
 
@@ -2104,7 +2119,7 @@ describe('createRxStore', () => {
         database: Database.PostgreSQL,
       });
 
-      subscription.unsubscribe();
+      unsubscribe();
     });
   });
 
@@ -2128,16 +2143,16 @@ describe('createRxStore', () => {
 
     function watch(store: RxStore) {
       const seen: string[][] = [];
-      const subscription = store.change$.subscribe(actions =>
+      const unsubscribe = store.change$.subscribe(actions =>
         seen.push(actions.map(({ type }) => type))
       );
-      return { seen, subscription };
+      return { seen, unsubscribe };
     }
 
     it('leaves out every change of a locked setting', () => {
       vi.useFakeTimers();
       const store = make(createContext());
-      const { seen, subscription } = watch(store);
+      const { seen, unsubscribe } = watch(store);
 
       for (const action of lockedChanges) store.dispatchSync(action);
       vi.advanceTimersByTime(250);
@@ -2148,13 +2163,13 @@ describe('createRxStore', () => {
         canvasType: CanvasType.schemaSQL,
         language: Language.Kotlin,
       });
-      subscription.unsubscribe();
+      unsubscribe();
     });
 
     it('keeps the edit a locked change rides with', () => {
       vi.useFakeTimers();
       const store = make(createContext());
-      const { seen, subscription } = watch(store);
+      const { seen, unsubscribe } = watch(store);
 
       store.dispatchSync(
         scrollToAction({ originX: 9, originY: 9 }),
@@ -2163,13 +2178,13 @@ describe('createRxStore', () => {
       vi.advanceTimersByTime(250);
 
       expect(seen).toEqual([['table.add']]);
-      subscription.unsubscribe();
+      unsubscribe();
     });
 
     it('reports the lock itself and every change of the setting once unlocked', () => {
       vi.useFakeTimers();
       const store = make(createContext());
-      const { seen, subscription } = watch(store);
+      const { seen, unsubscribe } = watch(store);
 
       store.dispatchSync(unlock(LockSettingType.language));
       vi.advanceTimersByTime(250);
@@ -2181,13 +2196,13 @@ describe('createRxStore', () => {
         ['settings.changeLockSettings'],
         ['settings.changeLanguage'],
       ]);
-      subscription.unsubscribe();
+      unsubscribe();
     });
 
     it('leaves out a peer’s batch of the save switch the locks replaced, the value left as it was', () => {
       vi.useFakeTimers();
       const store = make(createContext());
-      const { seen, subscription } = watch(store);
+      const { seen, unsubscribe } = watch(store);
       const before = toJson(store.state);
 
       store.dispatchSync(
@@ -2200,7 +2215,7 @@ describe('createRxStore', () => {
 
       expect(seen).toEqual([]);
       expect(toJson(store.state)).toBe(before);
-      subscription.unsubscribe();
+      unsubscribe();
     });
   });
 
@@ -2275,10 +2290,10 @@ describe('createRxStore', () => {
 
     function collectChanges(store: RxStore) {
       const seen: Array<Array<AnyAction>> = [];
-      const subscription = store.change$.subscribe(actions =>
+      const unsubscribe = store.change$.subscribe(actions =>
         seen.push(actions)
       );
-      return { seen, subscription };
+      return { seen, unsubscribe };
     }
 
     // AC-7, AC-8: every placement lands in the view and never in the document
@@ -2287,7 +2302,7 @@ describe('createRxStore', () => {
       vi.useFakeTimers();
       const store = makeWithView();
       const before = documentPlacement(store);
-      const { seen, subscription } = collectChanges(store);
+      const { seen, unsubscribe } = collectChanges(store);
 
       store.dispatchSync(scrollToAction({ originX: 120, originY: -80 }));
       store.dispatchSync(
@@ -2306,7 +2321,7 @@ describe('createRxStore', () => {
       });
       expect(store.state.editor.views.flow?.originX).not.toBe(0);
 
-      subscription.unsubscribe();
+      unsubscribe();
     });
 
     // AC-9: the document is closed to edits for as long as a view is open.
@@ -2314,7 +2329,7 @@ describe('createRxStore', () => {
       vi.useFakeTimers();
       const store = makeWithView();
       const before = documentPlacement(store);
-      const { seen, subscription } = collectChanges(store);
+      const { seen, unsubscribe } = collectChanges(store);
 
       store.dispatchSync(
         addTable('t2'),
@@ -2337,7 +2352,7 @@ describe('createRxStore', () => {
       expect(documentPlacement(store)).toEqual(before);
       expect(seen).toEqual([]);
 
-      subscription.unsubscribe();
+      unsubscribe();
     });
 
     // AC-10
@@ -2436,7 +2451,7 @@ describe('createRxStore', () => {
     ])('lets %s through, and it empties the view', (_, replace) => {
       vi.useFakeTimers();
       const store = makeWithView();
-      const { seen, subscription } = collectChanges(store);
+      const { seen, unsubscribe } = collectChanges(store);
 
       store.dispatchSync(replace(store));
       vi.advanceTimersByTime(250);
@@ -2448,13 +2463,13 @@ describe('createRxStore', () => {
       store.dispatchSync(addTable('t9'));
       expect(store.state.doc.tableIds).toContain('t9');
 
-      subscription.unsubscribe();
+      unsubscribe();
     });
 
     it('lets the tab change through, which is how a view is left from another tab', () => {
       vi.useFakeTimers();
       const store = makeWithView(LockSettingType.canvasType);
-      const { seen, subscription } = collectChanges(store);
+      const { seen, unsubscribe } = collectChanges(store);
 
       store.dispatchSync(
         changeCanvasTypeAction({ value: CanvasType.visualization })
@@ -2466,7 +2481,7 @@ describe('createRxStore', () => {
         ['settings.changeCanvasType'],
       ]);
 
-      subscription.unsubscribe();
+      unsubscribe();
     });
 
     it('gates the same way behind a Flow view, and stops when the tab leaves it', () => {

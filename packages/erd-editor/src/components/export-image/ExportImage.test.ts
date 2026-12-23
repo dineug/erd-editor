@@ -218,7 +218,7 @@ const pressEscape = async () => {
 
 /** The stop shortcut as the element hears it from outside the box. */
 const pressStop = async (app: AppContext) => {
-  app.shortcut$.next({
+  app.shortcut$.push({
     type: KeyBindingName.stop,
     event: new KeyboardEvent('keydown'),
   });

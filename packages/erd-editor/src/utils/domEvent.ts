@@ -64,7 +64,7 @@ export function isMiddleButtonPress(event: Event): event is MouseEvent {
  * a lift left unprevented. The returned remover drops it when no lift came.
  *
  * @example
- * drag$.subscribe(handleMove).add(preventMiddleLift());
+ * drag$.finalize(preventMiddleLift()).subscribe(handleMove);
  */
 export function preventMiddleLift(): () => void {
   const release = () => {

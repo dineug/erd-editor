@@ -8,7 +8,7 @@ export type StreamFlusher = {
 
 /**
  * Closes both stores' stream buffers now. Each store knows how many ticks its
- * own pipe needs, so this knows neither the tick count nor any rxjs type.
+ * own pipe needs, so this knows neither the tick count nor any stream type.
  */
 export function createStreamFlusher(
   rxStore: Pick<RxStore, 'flushStreamBuffers'>,

@@ -1,5 +1,5 @@
+import { Subject } from '@dineug/fx';
 import { FC, html } from '@dineug/r-html';
-import { Subscription } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { mountAndFlush, Mounted } from '@/__test-utils__/index';
@@ -48,31 +48,32 @@ describe('useUnmounted', () => {
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 
-  it('unsubscribes rxjs Subscriptions on unmount', async () => {
-    const subscription = new Subscription();
+  it('disposes stream subscriptions on unmount', async () => {
+    const source$ = Subject.make<number>();
     const teardown = vi.fn();
-    subscription.add(teardown);
+    const dispose = source$.finalize(teardown).subscribe();
 
     mounted = await mountAndFlush(
-      html`<${Probe} setup=${(add: AddUnsubscribe) => add(subscription)} />`
+      html`<${Probe} setup=${(add: AddUnsubscribe) => add(dispose)} />`
     );
-    expect(subscription.closed).toBe(false);
+    expect(source$.observed).toBe(true);
 
     mounted.unmount();
     mounted = null;
 
-    expect(subscription.closed).toBe(true);
+    expect(source$.observed).toBe(false);
     expect(teardown).toHaveBeenCalledTimes(1);
   });
 
   it('accepts several teardowns in a single call and mixes both kinds', async () => {
     const first = vi.fn();
     const second = vi.fn();
-    const subscription = new Subscription();
+    const source$ = Subject.make<number>();
+    const dispose = source$.subscribe();
 
     mounted = await mountAndFlush(
       html`<${Probe}
-        setup=${(add: AddUnsubscribe) => add(first, subscription, second)}
+        setup=${(add: AddUnsubscribe) => add(first, dispose, second)}
       />`
     );
 
@@ -81,7 +82,7 @@ describe('useUnmounted', () => {
 
     expect(first).toHaveBeenCalledTimes(1);
     expect(second).toHaveBeenCalledTimes(1);
-    expect(subscription.closed).toBe(true);
+    expect(source$.observed).toBe(false);
   });
 
   it('deduplicates the same teardown registered twice', async () => {

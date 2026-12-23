@@ -1,3 +1,4 @@
+import { Stream } from '@dineug/fx';
 import {
   createRef,
   FC,
@@ -9,7 +10,7 @@ import {
   useProvider,
   watch,
 } from '@dineug/r-html';
-import { filter, fromEvent, Subscription, take, throttleTime } from 'rxjs';
+import { noop } from 'es-toolkit';
 
 import { useAppContext } from '@/components/appContext';
 import AutomaticTablePlacement, {
@@ -71,6 +72,7 @@ import { selectTableGroupAction$ } from '@/engine/modules/table-group/generator.
 import { HISTORY_LIMIT } from '@/engine/rx-store';
 import { usePinchZoom } from '@/hooks/usePinchZoom';
 import { useUnmounted } from '@/hooks/useUnmounted';
+import type { Unsubscribe } from '@/internal-types';
 import { hasContent } from '@/konva/scene/contentBounds';
 import { getSceneTransform, toScenePoint } from '@/konva/scene/viewport';
 import { isElkPlacement } from '@/services/elk-layout';
@@ -92,6 +94,7 @@ import {
 } from '@/utils/globalEventObservable';
 import { getRelationshipIcon } from '@/utils/icon';
 import { isMod, KeyBindingName } from '@/utils/keyboard-shortcut';
+import { joinDispose, onComplete } from '@/utils/subscription';
 import { isTakenOver } from '@/utils/takeover';
 
 import * as styles from './Erd.styles';
@@ -398,7 +401,7 @@ const Erd: FC<ErdProps> = (props, ctx) => {
       !el.closest(TAKEOVER_CHROME)
     ) {
       event.preventDefault();
-      moveEnd$.pipe(take(1)).subscribe(preventMiddleLift());
+      moveEnd$.take(1).subscribe(preventMiddleLift());
     }
   };
 
@@ -476,7 +479,7 @@ const Erd: FC<ErdProps> = (props, ctx) => {
 
     if (middleOverTakeover) {
       event.preventDefault();
-      moveEnd$.pipe(take(1)).subscribe(preventMiddleLift());
+      moveEnd$.take(1).subscribe(preventMiddleLift());
     }
 
     if (!canDrag) return;
@@ -516,14 +519,14 @@ const Erd: FC<ErdProps> = (props, ctx) => {
       // the native drag it turns into is what eats the mouseup this ends on.
       const restoreSelection = suppressSelection(editorRootOf(root.value));
 
-      const pan = drag$.subscribe({
+      const releaseLift = middlePan ? preventMiddleLift() : noop;
+
+      drag$.finalize(joinDispose(restoreSelection, releaseLift)).subscribe({
         next: handleMove,
-        complete: () => {
+        terminate: onComplete(() => {
           state.grabCursor = 'grab';
-        },
+        }),
       });
-      pan.add(restoreSelection);
-      if (middlePan) pan.add(preventMiddleLift());
     }
   };
 
@@ -600,11 +603,11 @@ const Erd: FC<ErdProps> = (props, ctx) => {
     }
   };
 
-  let mouseTrackerSubscription: Subscription | null = null;
+  let stopMouseTracker: Unsubscribe | null = null;
 
   const handleMouseTrackerEnd = () => {
-    mouseTrackerSubscription?.unsubscribe();
-    mouseTrackerSubscription = null;
+    stopMouseTracker?.();
+    stopMouseTracker = null;
   };
 
   const handleMouseTrackerStart = () => {
@@ -613,13 +616,8 @@ const Erd: FC<ErdProps> = (props, ctx) => {
     if (!$root) return;
 
     handleMouseTrackerEnd();
-    mouseTrackerSubscription = fromEvent<MouseEvent>($root, 'mousemove')
-      .pipe(
-        throttleTime(100, undefined, {
-          leading: false,
-          trailing: true,
-        })
-      )
+    stopMouseTracker = Stream.fromEvent<MouseEvent>($root, 'mousemove')
+      .throttle(100, { leading: false, trailing: true })
       .subscribe(event => {
         const rect = $root.getBoundingClientRect();
         const scenePoint = toScenePoint(

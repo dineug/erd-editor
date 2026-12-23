@@ -1,5 +1,5 @@
+import { Stream } from '@dineug/fx';
 import { FC, html } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { flush, mountAndFlush, Mounted } from '@/__test-utils__/index';
@@ -59,7 +59,8 @@ describe('contextMenuRootContext', () => {
     expect(value.show).toBe(false);
     expect(value.x).toBe(0);
     expect(value.y).toBe(0);
-    expect(value.change$).toBeInstanceOf(Subject);
+    expect(value.change$).toBeInstanceOf(Stream);
+    expect(typeof value.change$.push).toBe('function');
     expect(typeof contextMenuRootContext.key).toBe('symbol');
   });
 
@@ -186,14 +187,32 @@ describe('contextMenuRootContext', () => {
     mounted = await mountAndFlush(html`<${Host} />`);
 
     const spy = vi.fn();
-    const subscription = getApi().state.change$.subscribe(spy);
-    const payload: Parameters<ContextMenuRootContext['change$']['next']>[0] = {
+    const dispose = getApi().state.change$.subscribe(spy);
+    const payload: Parameters<ContextMenuRootContext['change$']['push']>[0] = {
       parentId: 'root',
       id: 'item-1',
     };
-    getApi().state.change$.next(payload);
-    subscription.unsubscribe();
+    getApi().state.change$.push(payload);
+    dispose();
 
     expect(spy).toHaveBeenCalledWith(payload);
+  });
+
+  it('keeps change$ out of the observable proxy, so a dispose leaves it unheard', async () => {
+    const { Host, getApi } = createHost();
+    mounted = await mountAndFlush(html`<${Host} />`);
+
+    const { state } = getApi();
+    const change$ = state.change$;
+    const spy = vi.fn();
+    const dispose = state.change$.subscribe(spy);
+    expect(change$.observed).toBe(true);
+
+    dispose();
+    state.change$.push({ parentId: 'root', id: 'item-1' });
+
+    expect(state.change$).toBe(change$);
+    expect(change$.observed).toBe(false);
+    expect(spy).not.toHaveBeenCalled();
   });
 });

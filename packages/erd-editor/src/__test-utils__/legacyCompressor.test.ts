@@ -1,5 +1,5 @@
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import {
   afterEach,
   beforeEach,
@@ -38,10 +38,10 @@ import { flushOnNotifier } from '@/engine/rx-operators/flushOnNotifier';
 const sharedStreamActionsCompressor = createLegacyStreamActionsCompressor();
 
 function createHarness() {
-  const source$ = new Subject<Array<AnyAction>>();
+  const source$ = Subject.make<Array<AnyAction>>();
   const emitted: Array<Array<AnyAction>> = [];
   source$
-    .pipe(sharedStreamActionsCompressor)
+    .through(sharedStreamActionsCompressor)
     .subscribe(actions => emitted.push(actions));
   return { source$, emitted };
 }
@@ -62,7 +62,7 @@ describe('the legacy compressor', () => {
       ui: { x: 0, y: 0, zIndex: 1 },
     });
 
-    source$.next([add]);
+    source$.push([add]);
 
     expect(emitted).toEqual([[add]]);
   });
@@ -70,11 +70,11 @@ describe('the legacy compressor', () => {
   it('compresses a throttled window of shared mouse trackers down to the last one', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([sharedMouseTrackerAction({ x: 1, y: 1 })]);
+    source$.push([sharedMouseTrackerAction({ x: 1, y: 1 })]);
     expect(emitted).toEqual([[sharedMouseTrackerAction({ x: 1, y: 1 })]]);
 
-    source$.next([sharedMouseTrackerAction({ x: 2, y: 2 })]);
-    source$.next([sharedMouseTrackerAction({ x: 3, y: 3 })]);
+    source$.push([sharedMouseTrackerAction({ x: 2, y: 2 })]);
+    source$.push([sharedMouseTrackerAction({ x: 3, y: 3 })]);
     expect(emitted).toHaveLength(1);
 
     vi.advanceTimersByTime(100);
@@ -88,9 +88,9 @@ describe('the legacy compressor', () => {
   it('delivers the last action of a burst instead of stranding it in the buffer', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([sharedMouseTrackerAction({ x: 1, y: 1 })]);
-    source$.next([sharedMouseTrackerAction({ x: 2, y: 2 })]);
-    source$.next([sharedMouseTrackerAction({ x: 3, y: 3 })]);
+    source$.push([sharedMouseTrackerAction({ x: 1, y: 1 })]);
+    source$.push([sharedMouseTrackerAction({ x: 2, y: 2 })]);
+    source$.push([sharedMouseTrackerAction({ x: 3, y: 3 })]);
 
     vi.advanceTimersByTime(1000);
 
@@ -108,8 +108,8 @@ describe('the legacy compressor', () => {
     });
     const clear = sharedFocusTrackerAction({ focus: null });
 
-    source$.next([move]);
-    source$.next([clear]);
+    source$.push([move]);
+    source$.push([clear]);
 
     vi.advanceTimersByTime(1000);
 
@@ -123,8 +123,8 @@ describe('the legacy compressor', () => {
     });
     const clear = sharedDragSelectTrackerAction({ rect: null });
 
-    source$.next([drag]);
-    source$.next([clear]);
+    source$.push([drag]);
+    source$.push([clear]);
 
     vi.advanceTimersByTime(1000);
 
@@ -154,7 +154,7 @@ describe('the legacy compressor', () => {
       rect: { x: 0, y: 0, w: 20, h: 20 },
     });
 
-    source$.next([
+    source$.push([
       sharedMouseTrackerAction({ x: 1, y: 1 }),
       focus1,
       selection1,
@@ -178,10 +178,10 @@ describe('the legacy compressor', () => {
   it('accumulates buffered table moves into a single redo action', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([
+    source$.push([
       moveTableAction({ ids: ['t1'], movementX: 30, movementY: 10 }),
     ]);
-    source$.next([
+    source$.push([
       moveTableAction({ ids: ['t1'], movementX: 20, movementY: 5 }),
     ]);
     expect(emitted).toEqual([]);
@@ -201,7 +201,7 @@ describe('the legacy compressor', () => {
       movementY: 1,
     });
 
-    source$.next([tinyMove]);
+    source$.push([tinyMove]);
     vi.advanceTimersByTime(200);
 
     expect(emitted).toEqual([[tinyMove]]);
@@ -210,7 +210,7 @@ describe('the legacy compressor', () => {
   it('regroups table and memo moves into one @@move batch', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([
+    source$.push([
       moveTableAction({ ids: ['t1'], movementX: 30, movementY: 0 }),
       moveMemoAction({ ids: ['m1'], movementX: 0, movementY: 40 }),
     ]);
@@ -228,8 +228,8 @@ describe('the legacy compressor', () => {
   it('sums stream zoom levels regrouped under @@scroll', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([streamZoomLevelAction({ value: 0.1 })]);
-    source$.next([streamZoomLevelAction({ value: 0.2 })]);
+    source$.push([streamZoomLevelAction({ value: 0.1 })]);
+    source$.push([streamZoomLevelAction({ value: 0.2 })]);
 
     vi.advanceTimersByTime(200);
 
@@ -246,7 +246,7 @@ describe('the legacy compressor', () => {
       ui: { x: 0, y: 0, zIndex: 1 },
     });
 
-    source$.next([
+    source$.push([
       moveTableAction({ ids: ['t1'], movementX: 30, movementY: 0 }),
       add,
     ]);
@@ -262,14 +262,21 @@ describe('the legacy compressor', () => {
   });
 
   it('propagates errors from the source', () => {
-    const source$ = new Subject<Array<AnyAction>>();
-    const onError = vi.fn();
-    source$.pipe(sharedStreamActionsCompressor).subscribe({ error: onError });
-
+    const source$ = Subject.make<Array<AnyAction>>();
     const err = new Error('boom');
-    source$.error(err);
+    const onError = vi.fn();
+    source$
+      .tap(() => {
+        throw err;
+      })
+      .through(sharedStreamActionsCompressor)
+      .subscribe({ terminate: onError });
 
-    expect(onError).toHaveBeenCalledWith(err);
+    source$.push([]);
+
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      Exit.fail(Exit.unknownError(err))
+    );
   });
 });
 
@@ -285,13 +292,13 @@ describe('the legacy compressor versions', () => {
   it('sends the redo action the stream handler builds, which carries no version', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([
+    source$.push([
       {
         ...changeTableColorAction({ id: 't1', color: '#f00', prevColor: '' }),
         version: 5,
       },
     ]);
-    source$.next([
+    source$.push([
       {
         ...changeTableColorAction({
           id: 't1',
@@ -324,7 +331,7 @@ describe('the legacy compressor versions', () => {
       const { source$, emitted } = createHarness();
       const versioned = { ...action, version: 7 };
 
-      source$.next([versioned]);
+      source$.push([versioned]);
       vi.advanceTimersByTime(200);
 
       expect(emitted).toEqual([[versioned]]);
@@ -343,23 +350,23 @@ describe('createLegacyStreamActionsCompressor', () => {
   });
 
   function createNotifiedHarness() {
-    const notifier$ = new Subject<void>();
-    const source$ = new Subject<Array<AnyAction>>();
+    const notifier$ = Subject.make<void>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(createLegacyStreamActionsCompressor(flushOnNotifier(notifier$)))
+      .through(createLegacyStreamActionsCompressor(flushOnNotifier(notifier$)))
       .subscribe(actions => emitted.push(actions));
     return { notifier$, source$, emitted };
   }
 
   it('waits out the same 200 ms quiet period as the editor instance when given no operator', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(createLegacyStreamActionsCompressor())
+      .through(createLegacyStreamActionsCompressor())
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([
+    source$.push([
       moveTableAction({ ids: ['t1'], movementX: 30, movementY: 0 }),
     ]);
     vi.advanceTimersByTime(199);
@@ -374,16 +381,16 @@ describe('createLegacyStreamActionsCompressor', () => {
   it('closes an edit stream when the notifier fires instead of after a quiet period', () => {
     const { notifier$, source$, emitted } = createNotifiedHarness();
 
-    source$.next([
+    source$.push([
       moveTableAction({ ids: ['t1'], movementX: 30, movementY: 10 }),
     ]);
-    source$.next([
+    source$.push([
       moveTableAction({ ids: ['t1'], movementX: 20, movementY: 5 }),
     ]);
     vi.advanceTimersByTime(10_000);
     expect(emitted).toEqual([]);
 
-    notifier$.next();
+    notifier$.push();
 
     expect(emitted).toEqual([
       [moveTableAction({ ids: ['t1'], movementX: 50, movementY: 15 })],
@@ -393,9 +400,9 @@ describe('createLegacyStreamActionsCompressor', () => {
   it('keeps the presence throttle on its own timer', () => {
     const { notifier$, source$, emitted } = createNotifiedHarness();
 
-    source$.next([sharedMouseTrackerAction({ x: 1, y: 1 })]);
-    source$.next([sharedMouseTrackerAction({ x: 2, y: 2 })]);
-    notifier$.next();
+    source$.push([sharedMouseTrackerAction({ x: 1, y: 1 })]);
+    source$.push([sharedMouseTrackerAction({ x: 2, y: 2 })]);
+    notifier$.push();
     expect(emitted).toEqual([[sharedMouseTrackerAction({ x: 1, y: 1 })]]);
 
     vi.advanceTimersByTime(100);
@@ -420,30 +427,28 @@ describe('createLegacyStreamActionsCompressor', () => {
   ])(
     'drains %s through two compressors behind a breaker within two ticks, and no further tick sends anything',
     (_, action) => {
-      const notifier$ = new Subject<void>();
-      const opening$ = new Subject<void>();
+      const notifier$ = Subject.make<void>();
+      const opening$ = Subject.make<void>();
       const compressor = createLegacyStreamActionsCompressor(
         flushOnNotifier(notifier$)
       );
-      const source$ = new Subject<Array<AnyAction>>();
+      const source$ = Subject.make<Array<AnyAction>>();
       const emitted: Array<Array<AnyAction>> = [];
       source$
-        .pipe(
-          compressor,
-          bufferCircuitBreaker(opening$, new Subject<void>()),
-          compressor
-        )
+        .through(compressor)
+        .through(bufferCircuitBreaker(opening$, Subject.make<void>()))
+        .through(compressor)
         .subscribe(actions => emitted.push(actions));
-      opening$.next();
+      opening$.push();
 
-      source$.next([action]);
+      source$.push([action]);
       let ticks = 0;
       while (!emitted.length && ticks < 10) {
-        notifier$.next();
+        notifier$.push();
         ticks++;
       }
-      notifier$.next();
-      notifier$.next();
+      notifier$.push();
+      notifier$.push();
 
       expect(ticks).toBeGreaterThan(0);
       expect(ticks).toBeLessThanOrEqual(2);

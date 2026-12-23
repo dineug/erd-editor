@@ -275,7 +275,7 @@ describe('toCreateEntityActions — forbidden actions (AC-35)', () => {
     );
 
     // A stream action would be regrouped by groupByStreamActions and buffered
-    // behind debounceTime(200), producing a second history command ~200ms
+    // behind the 200 ms debounce, producing a second history command ~200ms
     // after the batch — one undo would then restore only part of the copy.
     expect(intersection).toEqual([]);
     expect(streamTypes.length).toBeGreaterThan(0);

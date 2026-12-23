@@ -7,7 +7,6 @@ import {
   onMounted,
   ref,
 } from '@dineug/r-html';
-import { filter } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { insetPastExplorer } from '@/components/erd-editor/viewportLayout';
@@ -192,7 +191,7 @@ const LocalePicker: FC<LocalePickerProps> = (props, ctx) => {
 
     addUnsubscribe(
       shortcut$
-        .pipe(filter(({ type }) => type === KeyBindingName.stop))
+        .filter(({ type }) => type === KeyBindingName.stop)
         .subscribe(handleStop),
       emitter.on({ openLocalePicker: handleToggle })
     );

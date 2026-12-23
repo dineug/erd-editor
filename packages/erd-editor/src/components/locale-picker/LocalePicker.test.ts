@@ -81,7 +81,7 @@ async function setup(initial: Partial<Props> = {}) {
   mounted = await mountAndFlush(html`<${Host} />`, app);
   // The editor root hands every keydown that reaches it to keydown$.
   mounted.container.addEventListener('keydown', event =>
-    app.keydown$.next(event)
+    app.keydown$.push(event)
   );
   app.keydown$.subscribe(event => reached.push(event));
   return { app, props };
@@ -200,7 +200,7 @@ describe('LocalePicker', () => {
       await open();
       focusEvents = 0;
 
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.stop,
         event: new KeyboardEvent('keydown', { key: 'Escape' }),
       });
@@ -214,7 +214,7 @@ describe('LocalePicker', () => {
     it('leaves the open map and the focus alone on a stop while closed or another shortcut', async () => {
       await setup();
 
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.stop,
         event: new KeyboardEvent('keydown', { key: 'Escape' }),
       });
@@ -223,7 +223,7 @@ describe('LocalePicker', () => {
       expect(focusEvents).toBe(0);
 
       await open();
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.selectAllTable,
         event: new KeyboardEvent('keydown'),
       });
@@ -238,7 +238,7 @@ describe('LocalePicker', () => {
       mounted = null;
       await flush();
 
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.stop,
         event: new KeyboardEvent('keydown', { key: 'Escape' }),
       });

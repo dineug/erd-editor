@@ -1,5 +1,5 @@
+import { Exit, Stream } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Observable } from 'rxjs';
 
 /**
  * Holds the source's batches while the circuit is open, flushes them when it
@@ -7,47 +7,58 @@ import { Observable } from 'rxjs';
  * subscribed once, so a cold upstream's timers cannot flush ahead of its value.
  */
 export const bufferCircuitBreaker = (
-  openingNotifier$: Observable<any>,
-  closingNotifier$: Observable<any>
+  openingNotifier$: Stream<unknown, never, never>,
+  closingNotifier$: Stream<unknown, never, never>
 ) => {
-  return (source$: Observable<Array<AnyAction>>) =>
-    new Observable<Array<AnyAction>>(subscriber => {
-      let isConnection = false;
-      let pending: Array<Array<AnyAction>> = [];
+  return (
+    self: Stream<Array<AnyAction>, never, never>
+  ): Stream<Array<AnyAction>, never, never> =>
+    Stream.make((env, sink) => {
+      let watchNotifiers = () => {};
 
-      const flush = () => {
-        const actions = pending.flat();
-        pending = [];
-        actions.length && subscriber.next(actions);
-      };
+      const gate = Stream.operator<Array<AnyAction>, Array<AnyAction>>(ctx => {
+        let isConnection = false;
+        let pending: Array<Array<AnyAction>> = [];
 
-      const subscription = source$.subscribe({
-        next: actions => {
-          pending.push(actions);
-          isConnection && flush();
-        },
-        error: error => subscriber.error(error),
-        complete: () => {
-          flush();
-          subscriber.complete();
-        },
+        const flush = () => {
+          const actions = pending.flat();
+          pending = [];
+          actions.length && ctx.push(actions);
+        };
+
+        ctx.subscribe({
+          mode: 'eager',
+          next: actions => {
+            pending.push(actions);
+            isConnection && flush();
+          },
+          terminate: exit => {
+            Exit.isSuccess(exit) && flush();
+            ctx.terminate(exit);
+          },
+        });
+
+        watchNotifiers = () => {
+          ctx.observe(openingNotifier$, {
+            next: () => {
+              if (isConnection) return;
+
+              isConnection = true;
+              flush();
+            },
+          });
+          ctx.observe(closingNotifier$, {
+            next: () => {
+              isConnection = false;
+            },
+          });
+        };
       });
 
-      subscription.add(
-        openingNotifier$.subscribe(() => {
-          if (isConnection) return;
+      self.pipe(gate).run(env, sink);
 
-          isConnection = true;
-          flush();
-        })
-      );
-
-      subscription.add(
-        closingNotifier$.subscribe(() => {
-          isConnection = false;
-        })
-      );
-
-      return subscription;
+      // An observe made in the setup would subscribe ahead of the source, whose
+      // first batches have to be pending before a notifier can flush them.
+      watchNotifiers();
     });
 };

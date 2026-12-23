@@ -1,6 +1,5 @@
 import { query } from '@dineug/erd-editor-schema';
 import { FC, observable, onMounted, watch } from '@dineug/r-html';
-import { filter } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { editorWidthOf } from '@/components/erd-editor/viewportLayout';
@@ -189,7 +188,7 @@ const MapColumnsDialog: FC<MapColumnsDialogProps> = (props, ctx) => {
       // Escape inside the box never gets here; one pressed while the focus is
       // elsewhere in the element does, and the canvas behind ignores it.
       shortcut$
-        .pipe(filter(({ type }) => type === KeyBindingName.stop))
+        .filter(({ type }) => type === KeyBindingName.stop)
         .subscribe(() => isOpen() && close()),
       // Whatever closed it, Find and Replace and the palette included, drops
       // the session, so the next opening inherits nothing of this one; an

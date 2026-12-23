@@ -530,7 +530,7 @@ describe('GeneratorCode', () => {
     await flush();
     expect(contentOf(mounted)).toBeTruthy();
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown'),
     });

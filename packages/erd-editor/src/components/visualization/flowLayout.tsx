@@ -271,7 +271,7 @@ async function requestFlowLayout(
   const [close, onClose] = closePromise();
   const entry = layoutsOf(view);
   let cancelled = false;
-  const subscription = shortcut$.subscribe(({ type }) => {
+  const dispose = shortcut$.subscribe(({ type }) => {
     type === KeyBindingName.stop && cancel();
   });
   // The ask is the view's until it lands, fails or is cancelled, and a later
@@ -280,7 +280,7 @@ async function requestFlowLayout(
   const ask = { cancel };
   const pending = { key };
   const finish = () => {
-    subscription.unsubscribe();
+    dispose();
     onClose();
     asks.get(view) === ask && asks.delete(view);
     entry.pending === pending && (entry.pending = null);

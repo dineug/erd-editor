@@ -217,9 +217,10 @@ describe('the boundary file against the editor', () => {
     expect(unreached).toEqual([]);
   });
 
-  it('allows the six workspace libraries the build inlines, all but the build plugin', () => {
+  it('allows the seven workspace libraries the build inlines, all but the build plugin', () => {
     expect(inlinedWorkspaceLibraries).toEqual([
       '@dineug/erd-editor-schema',
+      '@dineug/fx',
       '@dineug/grid',
       '@dineug/r-html',
       '@dineug/r-html-konva',

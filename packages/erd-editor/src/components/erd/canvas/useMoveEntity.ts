@@ -1,5 +1,4 @@
 import type { Ref } from '@dineug/r-html';
-import { takeWhile } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { tryStartAltDragDuplicate } from '@/components/erd/canvas/altDragDuplicate';
@@ -180,7 +179,8 @@ export function useMoveEntity(ctx: Ctx, options: MoveEntityOptions) {
     // on, so the subscription outlives it and a finalizer lets the view go.
     drag$
       // Its first step under 'read' ends it, so a turn to read moves nothing.
-      .pipe(takeWhile(() => interaction() !== 'read'))
+      .takeWhile(() => interaction() !== 'read')
+      .finalize(end)
       .subscribe(drag => {
         if (begun) return move(drag);
 
@@ -193,8 +193,7 @@ export function useMoveEntity(ctx: Ctx, options: MoveEntityOptions) {
 
         begin();
         move({ ...drag, movementX: pendingX, movementY: pendingY });
-      })
-      .add(end);
+      });
   };
 
   return {

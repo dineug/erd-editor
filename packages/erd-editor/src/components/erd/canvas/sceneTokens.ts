@@ -299,7 +299,7 @@ export function createSceneCursorScope() {
  * touch has no cursor to keep, so its press holds nothing.
  *
  * @example
- * drag$.subscribe(handleMove).add(holdSceneCursor(event, 'ew-resize'));
+ * drag$.finalize(holdSceneCursor(event, 'ew-resize')).subscribe(handleMove);
  */
 export function holdSceneCursor(
   event: ScenePointerEvent,

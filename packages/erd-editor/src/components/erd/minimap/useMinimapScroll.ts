@@ -1,5 +1,4 @@
 import { observable } from '@dineug/r-html';
-import { Subscription } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import {
@@ -15,7 +14,7 @@ import {
   type ScrollRange,
 } from '@/engine/modules/settings/atom.actions';
 import { useUnmounted } from '@/hooks/useUnmounted';
-import { Ctx } from '@/internal-types';
+import { Ctx, Unsubscribe } from '@/internal-types';
 import { freezeView, thawView } from '@/konva/scene/viewFreeze';
 import { getSceneTransform } from '@/konva/scene/viewport';
 import { isMouseEvent } from '@/utils/domEvent';
@@ -51,8 +50,8 @@ export function useMinimapScroll(ctx: Ctx) {
 
   let clientX = 0;
   let clientY = 0;
-  let drag: Subscription | null = null;
-  addUnsubscribe(() => drag?.unsubscribe());
+  let drag: Unsubscribe | null = null;
+  addUnsubscribe(() => drag?.());
 
   /**
    * Minimap travel as the origin travel the canvas has to take to follow it.
@@ -152,14 +151,15 @@ export function useMinimapScroll(ctx: Ctx) {
     const source = sourceRef.value;
     freezeView(store.state, source);
     // A finalizer runs on the release and on an unmount mid-drag alike, where
-    // a complete handler would run on the release alone and leave the view held.
-    const subscription = drag$.subscribe(handleScroll);
-    subscription.add(() => {
-      if (drag === subscription) drag = null;
-      state.selected = false;
-      thawView(store.state, source);
-    });
-    drag = subscription;
+    // a terminate handler would run on the release alone and leave the view held.
+    const dispose = drag$
+      .finalize(() => {
+        if (drag === dispose) drag = null;
+        state.selected = false;
+        thawView(store.state, source);
+      })
+      .subscribe(handleScroll);
+    drag = dispose;
   };
 
   return {

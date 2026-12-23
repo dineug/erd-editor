@@ -456,16 +456,16 @@ export function useErdShortcut(ctx: Ctx) {
 
     addUnsubscribe(
       keydown$
-        .pipe(erdShortcutPerformCheck(store.state))
+        .through(erdShortcutPerformCheck(store.state))
         .subscribe(handleKeydown),
       shortcut$
-        .pipe(erdShortcutPerformCheck(store.state))
+        .through(erdShortcutPerformCheck(store.state))
         .subscribe(handleShortcut),
       fromCopy(emitter)
-        .pipe(erdShortcutPerformCheck(store.state))
+        .through(erdShortcutPerformCheck(store.state))
         .subscribe(handleCopy),
       fromPaste(emitter)
-        .pipe(erdShortcutPerformCheck(store.state))
+        .through(erdShortcutPerformCheck(store.state))
         .subscribe(handlePaste)
     );
   });

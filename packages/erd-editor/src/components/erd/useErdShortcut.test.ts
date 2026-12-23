@@ -100,7 +100,7 @@ afterEach(() => {
 });
 
 const shortcut = (app: AppContext, type: string) =>
-  app.shortcut$.next({
+  app.shortcut$.push({
     type: type as KeyBindingName,
     event: new KeyboardEvent('keydown'),
   });
@@ -111,7 +111,7 @@ const pressStop = (app: AppContext) => {
     key: 'Escape',
     cancelable: true,
   });
-  app.shortcut$.next({ type: KeyBindingName.stop, event });
+  app.shortcut$.push({ type: KeyBindingName.stop, event });
   return event;
 };
 
@@ -590,7 +590,7 @@ describe('useErdShortcut - remove selection', () => {
 
     shortcut(app, KeyBindingName.removeSelection);
     await flush();
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.removeSelection,
       event: new KeyboardEvent('keydown', { key: 'Delete', repeat: true }),
     });
@@ -1187,7 +1187,7 @@ describe('useErdShortcut - keydown handling', () => {
       focusTableAction({ tableId, focusType: FocusType.tableName })
     );
 
-    app.keydown$.next(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    app.keydown$.push(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     await flush();
 
     expect(app.store.state.editor.focusTable?.columnId).toBe(columnId);
@@ -1204,7 +1204,7 @@ describe('useErdShortcut - keydown handling', () => {
       focusTableAction({ tableId, focusType: FocusType.tableName })
     );
 
-    app.keydown$.next(new KeyboardEvent('keydown', { key: 'KeyA' }));
+    app.keydown$.push(new KeyboardEvent('keydown', { key: 'KeyA' }));
     await flush();
 
     expect(app.store.state.editor.focusTable?.focusType).toBe(
@@ -1221,7 +1221,7 @@ describe('useErdShortcut - keydown handling', () => {
     );
     app.store.dispatchSync(changeZoomLevelAction({ value: 0.5 }));
 
-    app.keydown$.next(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    app.keydown$.push(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     await flush();
 
     expect(app.store.state.editor.focusTable?.focusType).toBe(
@@ -1232,7 +1232,7 @@ describe('useErdShortcut - keydown handling', () => {
   it('does nothing without a focused table', async () => {
     const app = await setup();
 
-    app.keydown$.next(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    app.keydown$.push(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     await flush();
 
     expect(app.store.state.editor.focusTable).toBeNull();
@@ -1247,7 +1247,7 @@ describe('useErdShortcut - keydown handling', () => {
     const event = new KeyboardEvent('keydown', { key: 'Tab' });
     const preventDefault = vi.spyOn(event, 'preventDefault');
 
-    app.keydown$.next(event);
+    app.keydown$.push(event);
     await flush();
 
     expect(preventDefault).toHaveBeenCalledTimes(1);
@@ -1275,7 +1275,7 @@ describe('useErdShortcut - keydown handling', () => {
       })
     );
 
-    app.keydown$.next(new KeyboardEvent('keydown', { key: 'Tab' }));
+    app.keydown$.push(new KeyboardEvent('keydown', { key: 'Tab' }));
     await flush();
     await new Promise(resolve => setTimeout(resolve, 10));
     await flush();
@@ -1728,7 +1728,7 @@ describe('useErdShortcut - gating and teardown', () => {
     app.store.dispatchSync(changeOpenMapAction({ [Open.search]: true }));
 
     shortcut(app, KeyBindingName.addTable);
-    app.keydown$.next(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    app.keydown$.push(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     await flush();
 
     expect(app.store.state.doc.tableIds).toHaveLength(0);
@@ -1949,7 +1949,7 @@ describe('useErdShortcut - a text editor owns the keyboard', () => {
             ...init,
             cancelable: true,
           });
-          seeded.app.keydown$.next(event);
+          seeded.app.keydown$.push(event);
           await flush();
           await new Promise(resolve => setTimeout(resolve, 10));
           await flush();
@@ -2006,7 +2006,7 @@ describe('useErdShortcut - the chords are live once the editor closes', () => {
     await flush();
     await closeMemo(seeded);
 
-    seeded.app.keydown$.next(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    seeded.app.keydown$.push(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
     await flush();
 
     expect(seeded.app.store.state.editor.focusTable?.columnId).toBeNull();
@@ -2047,7 +2047,7 @@ describe('useErdShortcut - what a text editor never takes', () => {
       key: 'Tab',
       cancelable: true,
     });
-    seeded.app.keydown$.next(event);
+    seeded.app.keydown$.push(event);
     await flush();
 
     expect(event.defaultPrevented).toBe(true);
@@ -2072,7 +2072,7 @@ describe('useErdShortcut - what a text editor never takes', () => {
       cancelable: true,
       ...composing,
     });
-    seeded.app.keydown$.next(event);
+    seeded.app.keydown$.push(event);
     await flush();
     await new Promise(resolve => setTimeout(resolve, 10));
     await flush();
@@ -2398,7 +2398,7 @@ describe('useErdShortcut - a readonly editor', () => {
 
     vi.useFakeTimers();
     shortcut(app, KeyBindingName.edit);
-    app.keydown$.next(tab);
+    app.keydown$.push(tab);
     vi.runAllTimers();
     vi.useRealTimers();
     await flush();
@@ -2479,7 +2479,7 @@ describe('useErdShortcut - a readonly editor', () => {
     const payload = JSON.parse(await copyToClipboard(app)) as ClipboardPayload;
     expect(payload.kind).toBe(PayloadKind.columns);
 
-    app.keydown$.next(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    app.keydown$.push(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     await flush();
     expect(app.store.state.editor.focusTable?.columnId).toBe(
       getTable(app, tableId)!.columnIds[1]
@@ -2496,7 +2496,7 @@ describe('useErdShortcut - a readonly editor', () => {
     const { app, tableId, columnId, setReadonly } = await setupReader();
     const [, second] = getTable(app, tableId)!.columnIds;
     const shiftArrow = (key: string) =>
-      app.keydown$.next(new KeyboardEvent('keydown', { key, shiftKey: true }));
+      app.keydown$.push(new KeyboardEvent('keydown', { key, shiftKey: true }));
 
     shiftArrow('ArrowDown');
     await flush();

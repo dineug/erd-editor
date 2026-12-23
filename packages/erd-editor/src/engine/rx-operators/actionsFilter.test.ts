@@ -1,5 +1,5 @@
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { actionsFilter } from '@/engine/rx-operators/actionsFilter';
@@ -8,63 +8,72 @@ const action = (type: string): AnyAction => ({ type, payload: { type } });
 
 describe('actionsFilter', () => {
   it('keeps only the actions whose type is allowed', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(actionsFilter(['keep.a', 'keep.b']))
+      .through(actionsFilter(['keep.a', 'keep.b']))
       .subscribe(actions => emitted.push(actions));
 
     const keepA = action('keep.a');
     const keepB = action('keep.b');
-    source$.next([keepA, action('drop.a'), keepB]);
+    source$.push([keepA, action('drop.a'), keepB]);
 
     expect(emitted).toEqual([[keepA, keepB]]);
   });
 
   it('does not emit when every action was filtered out', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(actionsFilter(['keep.a']))
+      .through(actionsFilter(['keep.a']))
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([action('drop.a'), action('drop.b')]);
-    source$.next([]);
+    source$.push([action('drop.a'), action('drop.b')]);
+    source$.push([]);
 
     expect(emitted).toEqual([]);
   });
 
   it('accepts a readonly list of action types', () => {
     const types: ReadonlyArray<string> = Object.freeze(['keep.a']);
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(actionsFilter(types))
+      .through(actionsFilter(types))
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([action('keep.a'), action('drop.a')]);
+    source$.push([action('keep.a'), action('drop.a')]);
 
     expect(emitted).toEqual([[action('keep.a')]]);
   });
 
   it('propagates errors from the source', () => {
-    const source$ = new Subject<Array<AnyAction>>();
-    const onError = vi.fn();
-    source$.pipe(actionsFilter(['keep.a'])).subscribe({ error: onError });
-
+    const source$ = Subject.make<Array<AnyAction>>();
     const err = new Error('boom');
-    source$.error(err);
+    const onError = vi.fn();
+    source$
+      .tap(() => {
+        throw err;
+      })
+      .through(actionsFilter(['keep.a']))
+      .subscribe({ terminate: onError });
 
-    expect(onError).toHaveBeenCalledWith(err);
+    source$.push([]);
+
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      Exit.fail(Exit.unknownError(err))
+    );
   });
 
   it('propagates completion from the source', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const onComplete = vi.fn();
-    source$.pipe(actionsFilter(['keep.a'])).subscribe({ complete: onComplete });
+    source$
+      .through(actionsFilter(['keep.a']))
+      .subscribe({ terminate: onComplete });
 
-    source$.complete();
+    source$.terminate(Exit.success);
 
-    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(Exit.success);
   });
 });

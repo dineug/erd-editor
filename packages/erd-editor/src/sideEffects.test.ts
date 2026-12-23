@@ -222,9 +222,10 @@ describe('top-level effects of what the package ships', () => {
       .filter(([, effects]) => effects.length > 0)
   );
 
-  it('scans the package and the six workspace libraries it inlines, all but the build plugin', () => {
+  it('scans the package and the seven workspace libraries it inlines, all but the build plugin', () => {
     expect(inlinedLibraries).toEqual([
       '@dineug/erd-editor-schema',
+      '@dineug/fx',
       '@dineug/grid',
       '@dineug/r-html',
       '@dineug/r-html-konva',

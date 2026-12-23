@@ -1,6 +1,5 @@
+import type { Stream } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { filter } from 'rxjs';
 
-export const notEmptyActions = filter<Array<AnyAction>>(actions =>
-  Boolean(actions.length)
-);
+export const notEmptyActions = (self: Stream<Array<AnyAction>, never, never>) =>
+  self.filter(actions => actions.length > 0);

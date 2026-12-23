@@ -341,9 +341,6 @@ importers:
       lucide:
         specifier: ^1.35.0
         version: 1.35.0
-      rxjs:
-        specifier: ^7.8.1
-        version: 7.8.1
       shiki:
         specifier: ^4.4.3
         version: 4.4.3
@@ -357,6 +354,9 @@ importers:
       '@dineug/erd-editor-schema':
         specifier: workspace:*
         version: link:../erd-editor-schema
+      '@dineug/fx':
+        specifier: workspace:*
+        version: link:../fx
       '@dineug/grid':
         specifier: workspace:*
         version: link:../grid

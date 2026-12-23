@@ -1,7 +1,6 @@
 /** @jsxHost konva */
 
 import { FC, onUnmounted } from '@dineug/r-html';
-import type { Subscription } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import {
@@ -18,7 +17,7 @@ import {
   MEMO_MIN_WIDTH,
 } from '@/constants/layout';
 import { resizeMemoAction } from '@/engine/modules/memo/atom.actions';
-import type { Memo, ValuesType } from '@/internal-types';
+import type { Memo, Unsubscribe, ValuesType } from '@/internal-types';
 import {
   isMainButtonPress,
   isMouseEvent,
@@ -145,9 +144,9 @@ const MemoSash: FC<MemoSashProps> = (props, ctx) => {
   const cursor = createSceneCursorScope();
   // A sash the scene takes away mid drag, as a turn to readonly does, ends the
   // drag, which writes nothing more and lets go of the cursor it held.
-  let gesture: Subscription | null = null;
+  let gesture: Unsubscribe | null = null;
   onUnmounted(() => {
-    gesture?.unsubscribe();
+    gesture?.();
     cursor.release();
   });
 
@@ -269,22 +268,21 @@ const MemoSash: FC<MemoSashProps> = (props, ctx) => {
     const pointer = pointerOf(event);
     clientX = pointer.x;
     clientY = pointer.y;
-    gesture?.unsubscribe();
+    gesture?.();
     // The pointer outruns the thin hit area and the minimum stops the edge
     // under it, so the stage's own hover would hand the cursor away mid drag.
     const release = holdSceneCursor(event, CURSORS[position]);
-    const subscription = drag$.subscribe(dragMove => {
+    const dispose = drag$.finalize(release).subscribe(dragMove => {
       // A memo hidden or removed mid drag, here or by a peer, takes no more of
       // it: no reader could see the box it would write.
       const { state } = app.value.store;
       if (!isMemoShown(state) || !state.doc.memoIds.includes(props.memo.id)) {
-        subscription.unsubscribe();
+        dispose();
         return;
       }
       handleMove(dragMove, position);
     });
-    subscription.add(release);
-    gesture = subscription;
+    gesture = dispose;
   };
 
   return () => {

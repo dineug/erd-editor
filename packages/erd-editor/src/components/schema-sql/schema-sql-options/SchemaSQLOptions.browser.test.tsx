@@ -74,7 +74,7 @@ const Editor: FC = (_, ctx) => {
   useKeyBindingMap(ctx, root);
 
   const handleKeydown = (event: KeyboardEvent) => {
-    app.value.keydown$.next(event);
+    app.value.keydown$.push(event);
   };
 
   return () => (

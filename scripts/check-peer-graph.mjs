@@ -26,7 +26,6 @@ const BARE_ALLOWLIST = new Set([
   'es-toolkit',
   'es-toolkit/compat',
   'graphql',
-  'rxjs',
 ]);
 
 /** A relative script in emitted code: a static, side effect or dynamic import, or a worker url. */

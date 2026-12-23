@@ -3,7 +3,6 @@
 import { query } from '@dineug/erd-editor-schema';
 import { FC, observable, onMounted, onUnmounted, repeat } from '@dineug/r-html';
 import { round } from 'es-toolkit/compat';
-import { Subscription } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import HighLevelTableView from '@/components/erd/canvas/high-level-table/HighLevelTable';
@@ -13,9 +12,10 @@ import { DUPLICATE_MIN_MOVE, START_ADD } from '@/constants/layout';
 import { duplicateAction$ } from '@/engine/modules/editor/generator.actions';
 import { SelectType } from '@/engine/modules/editor/state';
 import { useUnmounted } from '@/hooks/useUnmounted';
-import type { Memo, Table } from '@/internal-types';
+import type { Memo, Table, Unsubscribe } from '@/internal-types';
 import { stackedKey, stackTablesAndMemos } from '@/konva/scene/stacking';
 import { drag$ } from '@/utils/globalEventObservable';
+import { onComplete } from '@/utils/subscription';
 import { isHighLevelTable } from '@/utils/validation';
 
 /**
@@ -41,7 +41,7 @@ const DuplicateGhost: FC<DuplicateGhostProps> = (props, ctx) => {
     ghostDy: 0,
   });
 
-  let subscription: Subscription | null = null;
+  let endDrag: Unsubscribe | null = null;
   let unmounted = false;
 
   onUnmounted(() => {
@@ -57,8 +57,8 @@ const DuplicateGhost: FC<DuplicateGhostProps> = (props, ctx) => {
 
   /** Lets go of the copies with no duplicate, as a turn to readonly asks. */
   const cancel = () => {
-    subscription?.unsubscribe();
-    subscription = null;
+    endDrag?.();
+    endDrag = null;
     clear();
   };
 
@@ -124,7 +124,7 @@ const DuplicateGhost: FC<DuplicateGhostProps> = (props, ctx) => {
 
     if (tables.length === 0 && memos.length === 0) return;
 
-    subscription?.unsubscribe();
+    endDrag?.();
 
     state.tables = tables;
     state.memos = memos;
@@ -133,13 +133,13 @@ const DuplicateGhost: FC<DuplicateGhostProps> = (props, ctx) => {
 
     // Divided per frame rather than once at commit, so render and commit share
     // one number and a mid-drag zoom stays correct.
-    subscription = drag$.subscribe({
+    endDrag = drag$.subscribe({
       next: ({ movementX, movementY }) => {
         const { zoomLevel } = app.value.store.state.settings;
         state.ghostDx += movementX / zoomLevel;
         state.ghostDy += movementY / zoomLevel;
       },
-      complete: commit,
+      terminate: onComplete(commit),
     });
   };
 
@@ -151,7 +151,7 @@ const DuplicateGhost: FC<DuplicateGhostProps> = (props, ctx) => {
         duplicateDragStart: ({ payload }) => handleDragStart(payload),
         duplicateDragCancel: cancel,
       }),
-      () => subscription?.unsubscribe()
+      () => endDrag?.()
     );
   });
 

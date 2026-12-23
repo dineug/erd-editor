@@ -9,7 +9,6 @@ import {
   watch,
 } from '@dineug/r-html';
 import { isEmpty } from 'es-toolkit/compat';
-import { filter } from 'rxjs';
 
 import { type AppContext, useAppContext } from '@/components/appContext';
 import { useI18n } from '@/components/localeContext';
@@ -443,10 +442,10 @@ const QuickSearch: FC<QuickSearchProps> = (props, ctx) => {
 
     addUnsubscribe(
       shortcut$
-        .pipe(filter(({ type }) => type === KeyBindingName.stop))
+        .filter(({ type }) => type === KeyBindingName.stop)
         .subscribe(handleClose),
       shortcut$
-        .pipe(filter(({ type }) => type === KeyBindingName.search))
+        .filter(({ type }) => type === KeyBindingName.search)
         .subscribe(handleToggleSearch),
       emitter.on({ toggleSearch: handleToggleSearch }),
       watch(i18n.value).subscribe(name => {

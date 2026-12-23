@@ -591,13 +591,13 @@ describe('<erd-editor>', () => {
   it('feeds root keydown events into the shared keydown stream', async () => {
     const { app, root } = await createEditor();
     const received: KeyboardEvent[] = [];
-    const subscription = app.keydown$.subscribe(event => received.push(event));
+    const dispose = app.keydown$.subscribe(event => received.push(event));
 
     const event = new KeyboardEvent('keydown', { key: 'a', code: 'KeyA' });
     root.dispatchEvent(event);
 
     expect(received).toEqual([event]);
-    subscription.unsubscribe();
+    dispose();
   });
 
   it('re-applies the none-focus modifier a beat after focus leaves the root', async () => {

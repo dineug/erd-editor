@@ -21,6 +21,7 @@ import { isMiddleButtonPress, onPrevent } from '@/utils/domEvent';
 import { closeColorPickerAction } from '@/utils/emitter';
 import { drag$, DragMove } from '@/utils/globalEventObservable';
 import { isMod } from '@/utils/keyboard-shortcut';
+import { onComplete } from '@/utils/subscription';
 
 import * as styles from './DiffErdViewer.styles';
 
@@ -143,9 +144,9 @@ const DiffErdViewer: FC<DiffErdViewerProps> = (props, ctx) => {
 
     drag$.subscribe({
       next: handleMove,
-      complete: () => {
+      terminate: onComplete(() => {
         state.grabCursor = 'grab';
-      },
+      }),
     });
   };
 

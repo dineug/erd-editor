@@ -43,7 +43,7 @@ const loadModule = async () => (await import(MODULE_ID)) as unknown as Streams;
 
 /**
  * A window stand-in that records every registration while still behaving as a
- * real event target, which is what fromEvent probes for before it accepts one.
+ * real event target.
  */
 function createWindowStub() {
   const added: Registration[] = [];
@@ -103,25 +103,27 @@ describe('importing where there is no window (P5-45b)', () => {
   });
 
   it('opens no subscription of its own, so nothing reads the missing global', async () => {
-    const { config } = await import('rxjs');
+    const { setUnhandledErrorHook } = await import('@dineug/fx');
     const unhandled = vi.fn();
-    config.onUnhandledError = unhandled;
+    const restore = setUnhandledErrorHook(unhandled);
 
     await loadModule();
     await flushMacrotask();
-    config.onUnhandledError = null;
+    restore();
 
     expect(unhandled).not.toHaveBeenCalled();
   });
 
   it('reports the missing window to a subscriber rather than to the importer', async () => {
     const { keyup$ } = await loadModule();
-    const error = vi.fn();
+    const terminate = vi.fn();
 
-    keyup$.subscribe({ error });
+    keyup$.subscribe({ terminate });
 
-    expect(error).toHaveBeenCalledOnce();
-    expect(error.mock.calls[0][0]).toBeInstanceOf(ReferenceError);
+    expect(terminate).toHaveBeenCalledExactlyOnceWith({
+      _tag: 'Failure',
+      error: { _tag: 'UnknownError', defect: expect.any(ReferenceError) },
+    });
   });
 });
 
@@ -135,7 +137,7 @@ describe('where a window is there, listeners follow the subscription (P5-45b)', 
     expect(types(added)).toEqual(ANCHOR_TYPES);
   });
 
-  it('adds one listener per subscribe and drops it on unsubscribe', async () => {
+  it('adds one listener per subscribe and drops it on dispose', async () => {
     const { added, removed, stub } = createWindowStub();
     vi.stubGlobal('window', stub);
     const { keyup$ } = await loadModule();
@@ -145,8 +147,8 @@ describe('where a window is there, listeners follow the subscription (P5-45b)', 
     const second = keyup$.subscribe();
     expect(types(added).filter(type => type === 'keyup')).toHaveLength(2);
 
-    first.unsubscribe();
-    second.unsubscribe();
+    first();
+    second();
 
     expect(types(removed).filter(type => type === 'keyup')).toHaveLength(2);
   });

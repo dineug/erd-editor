@@ -183,10 +183,6 @@
       "why": "The GraphQL importer's parser, which the store's import generator imports statically. An accepted remainder: measured and reported, not yet split off."
     },
     {
-      "name": "rxjs",
-      "why": "The store's streams."
-    },
-    {
       "name": "konva",
       "why": "The scene, through konva/lib modules."
     },

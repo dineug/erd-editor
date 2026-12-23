@@ -1,14 +1,4 @@
-import {
-  animationFrames,
-  defer,
-  filter,
-  fromEvent,
-  map,
-  merge,
-  Observable,
-  share,
-  takeUntil,
-} from 'rxjs';
+import { Stream } from '@dineug/fx';
 
 import { isMiddleButtonPress, isMouseEvent } from '@/utils/domEvent';
 import { forwardMoveStartEvent } from '@/utils/internalEvents';
@@ -18,8 +8,8 @@ import { forwardMoveStartEvent } from '@/utils/internalEvents';
  * realm without a window can still import this module. defer and fromEvent are
  * both cold, so a subscriber still adds one listener and drops it on teardown.
  */
-function windowEvent$<T extends Event>(type: string): Observable<T> {
-  return defer(() => fromEvent<T>(window, type));
+function windowEvent$<T extends Event>(type: string): Stream<T, never, never> {
+  return Stream.defer(() => Stream.fromEvent<T>(window, type));
 }
 
 export const keyup$ = windowEvent$<KeyboardEvent>('keyup');
@@ -36,13 +26,31 @@ const dragstart$ = windowEvent$<DragEvent>('dragstart');
 const pointercancel$ = windowEvent$<PointerEvent>('pointercancel');
 const windowBlur$ = windowEvent$<FocusEvent>('blur');
 
-export const animationFrames$ = animationFrames().pipe(share());
+/** Each animation frame while anyone listens: its timestamp, and how long the shared run has gone on. */
+export const animationFrames$ = Stream.fromCallback<{
+  timestamp: number;
+  elapsed: number;
+}>(push => {
+  const start = performance.now();
+  let live = true;
+
+  const tick = (timestamp: number) => {
+    push({ timestamp, elapsed: performance.now() - start });
+    if (live) id = requestAnimationFrame(tick);
+  };
+  let id = requestAnimationFrame(tick);
+
+  return () => {
+    live = false;
+    cancelAnimationFrame(id);
+  };
+}).share();
 
 const forwardMoveStartEvent$ = windowEvent$<
   CustomEvent<ReturnType<typeof forwardMoveStartEvent>['detail']>
->(forwardMoveStartEvent.type).pipe(map(event => event.detail.originEvent));
+>(forwardMoveStartEvent.type).map(event => event.detail.originEvent);
 
-export const moveStart$ = merge(
+export const moveStart$ = Stream.merge(
   mousedown$,
   touchstart$,
   forwardMoveStartEvent$
@@ -56,14 +64,15 @@ export const moveStart$ = merge(
  * @example
  * addUnsubscribe(middlePanPress$(root).subscribe(handleOutsidePress));
  */
-export function middlePanPress$(target: EventTarget): Observable<MouseEvent> {
-  return fromEvent<ReturnType<typeof forwardMoveStartEvent>>(
+export function middlePanPress$(
+  target: EventTarget
+): Stream<MouseEvent, never, never> {
+  return Stream.fromEvent<ReturnType<typeof forwardMoveStartEvent>>(
     target,
     forwardMoveStartEvent.type
-  ).pipe(
-    map(({ detail }) => detail.originEvent),
-    filter(isMiddleButtonPress)
-  );
+  )
+    .map(({ detail }) => detail.originEvent)
+    .filter(isMiddleButtonPress);
 }
 
 /**
@@ -71,7 +80,7 @@ export function middlePanPress$(target: EventTarget): Observable<MouseEvent> {
  * drag swallows the rest of the stream, a cancelled pointer never lifts, and a
  * blurred window never sees the mouseup, each leaving drag$ subscribed.
  */
-export const moveEnd$ = merge(
+export const moveEnd$ = Stream.merge(
   mouseup$,
   touchend$,
   dragstart$,
@@ -105,42 +114,29 @@ export type DragMove = {
   event: MouseEvent | TouchEvent;
 };
 
-export const move$ = merge(
-  mousemove$.pipe(
-    map(event => {
-      const x = event.clientX;
-      const y = event.clientY;
-      const movementX = x - prevX;
-      const movementY = y - prevY;
-      prevX = x;
-      prevY = y;
-      return {
-        event,
-        movementX,
-        movementY,
-        x,
-        y,
-      };
-    })
-  ),
-  touchmove$.pipe(
-    filter(event => event.touches.length === 1),
-    map(event => {
-      const x = event.touches[0].clientX;
-      const y = event.touches[0].clientY;
-      const movementX = x - prevX;
-      const movementY = y - prevY;
-      prevX = x;
-      prevY = y;
-      return {
-        event,
-        movementX,
-        movementY,
-        x,
-        y,
-      };
-    })
-  )
+/** The step from the pointer's last point, which the point given then replaces. */
+function toDragMove<T extends MouseEvent | TouchEvent>(
+  event: T,
+  { clientX: x, clientY: y }: Pick<Touch, 'clientX' | 'clientY'>
+) {
+  const movementX = x - prevX;
+  const movementY = y - prevY;
+  prevX = x;
+  prevY = y;
+  return {
+    event,
+    movementX,
+    movementY,
+    x,
+    y,
+  };
+}
+
+export const move$ = Stream.merge(
+  mousemove$.map(event => toDragMove(event, event)),
+  touchmove$
+    .filter(event => event.touches.length === 1)
+    .map(event => toDragMove(event, event.touches[0]))
 );
 
-export const drag$ = move$.pipe(takeUntil(moveEnd$));
+export const drag$ = move$.takeUntil(moveEnd$);

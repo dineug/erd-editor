@@ -7,15 +7,13 @@ describe('fromPaste', () => {
   it('emits the ClipboardEvent of every paste action', () => {
     const emitter = new Emitter();
     const values: ClipboardEvent[] = [];
-    const subscription = fromPaste(emitter).subscribe(event =>
-      values.push(event)
-    );
+    const dispose = fromPaste(emitter).subscribe(event => values.push(event));
 
     const first = new ClipboardEvent('paste');
     const second = new ClipboardEvent('paste');
     emitter.emit(pasteAction({ event: first }));
     emitter.emit(pasteAction({ event: second }));
-    subscription.unsubscribe();
+    dispose();
 
     expect(values).toEqual([first, second]);
   });
@@ -23,10 +21,10 @@ describe('fromPaste', () => {
   it('ignores actions other than paste', () => {
     const emitter = new Emitter();
     const next = vi.fn();
-    const subscription = fromPaste(emitter).subscribe(next);
+    const dispose = fromPaste(emitter).subscribe(next);
 
     emitter.emit(copyAction({ event: new ClipboardEvent('copy') }));
-    subscription.unsubscribe();
+    dispose();
 
     expect(next).not.toHaveBeenCalled();
   });
@@ -34,9 +32,9 @@ describe('fromPaste', () => {
   it('detaches the emitter listener on unsubscribe', () => {
     const emitter = new Emitter();
     const next = vi.fn();
-    const subscription = fromPaste(emitter).subscribe(next);
+    const dispose = fromPaste(emitter).subscribe(next);
 
-    subscription.unsubscribe();
+    dispose();
     emitter.emit(pasteAction({ event: new ClipboardEvent('paste') }));
 
     expect(next).not.toHaveBeenCalled();
@@ -47,12 +45,12 @@ describe('fromPaste', () => {
     const source$ = fromPaste(emitter);
     const first = vi.fn();
     const second = vi.fn();
-    const subscriptions = [source$.subscribe(first), source$.subscribe(second)];
+    const disposes = [source$.subscribe(first), source$.subscribe(second)];
 
     emitter.emit(pasteAction({ event: new ClipboardEvent('paste') }));
-    subscriptions[0].unsubscribe();
+    disposes[0]();
     emitter.emit(pasteAction({ event: new ClipboardEvent('paste') }));
-    subscriptions[1].unsubscribe();
+    disposes[1]();
 
     expect(first).toHaveBeenCalledTimes(1);
     expect(second).toHaveBeenCalledTimes(2);

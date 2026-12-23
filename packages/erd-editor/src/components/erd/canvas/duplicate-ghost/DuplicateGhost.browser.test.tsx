@@ -1,11 +1,11 @@
 /** @jsxHost konva */
 
+import { setUnhandledErrorHook } from '@dineug/fx';
 import { whenDrawn } from '@dineug/r-html-konva';
 import { Container } from 'konva/lib/Container';
 import type { Group } from 'konva/lib/Group';
 import type { Node as KonvaNode } from 'konva/lib/Node';
 import type { Stage } from 'konva/lib/Stage';
-import { config as rxjsConfig } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { createTestAppContext, flush } from '@/__test-utils__';
@@ -580,8 +580,7 @@ describe('DuplicateGhost - commit', () => {
   // (so the completion never arrives) and commit re-checks the flag anyway.
   it('does not commit a gesture whose editor was torn down mid-drag', async () => {
     const errors: unknown[] = [];
-    const onUnhandledError = rxjsConfig.onUnhandledError;
-    rxjsConfig.onUnhandledError = error => errors.push(error);
+    const restoreHook = setUnhandledErrorHook(error => errors.push(error));
 
     try {
       const { app } = await mountGhost();
@@ -595,13 +594,13 @@ describe('DuplicateGhost - commit', () => {
       mounted = null;
 
       await dropAndSettle();
-      // rxjs reports subscriber errors on a macrotask, so let one elapse.
+      // A subscriber's error is reported in a microtask, so let a macrotask elapse.
       await new Promise(resolve => setTimeout(resolve, 0));
 
       expect(errors).toEqual([]);
       expect(app.store.state.doc.tableIds).toEqual(['t1']);
     } finally {
-      rxjsConfig.onUnhandledError = onUnhandledError;
+      restoreHook();
     }
   });
 });

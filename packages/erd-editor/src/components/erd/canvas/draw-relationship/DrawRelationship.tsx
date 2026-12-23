@@ -1,8 +1,8 @@
 /** @jsxHost konva */
 
+import { Stream } from '@dineug/fx';
 import { FC, observable, onMounted, Ref } from '@dineug/r-html';
 import { type Stage, stages } from 'konva/lib/Stage';
-import { fromEvent } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { segment } from '@/components/erd/canvas/relationship-group/relationship/Relationship.template';
@@ -63,7 +63,7 @@ const DrawRelationship: FC<DrawRelationshipProps> = (props, ctx) => {
     stage && placeAtPress(stage);
 
     addUnsubscribe(
-      fromEvent<MouseEvent>($root, 'mousemove').subscribe(event => {
+      Stream.fromEvent<MouseEvent>($root, 'mousemove').subscribe(event => {
         event.preventDefault();
         const { x, y } = $root.getBoundingClientRect();
 

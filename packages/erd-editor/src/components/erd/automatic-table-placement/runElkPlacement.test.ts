@@ -268,7 +268,7 @@ describe('runElkPlacement', () => {
 
     const running = runElkPlacement(app, TablePlacement.flow, onChange);
     await flush();
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown', { key: 'Escape' }),
     });

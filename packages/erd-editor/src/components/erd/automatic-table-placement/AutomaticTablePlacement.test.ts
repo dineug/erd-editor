@@ -591,7 +591,7 @@ describe('AutomaticTablePlacement', () => {
       const onChange = vi.fn();
 
       await open(app, onChange);
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.stop,
         event: new KeyboardEvent('keydown', { key: 'Escape' }),
       });
@@ -609,7 +609,7 @@ describe('AutomaticTablePlacement', () => {
       const onChange = vi.fn();
 
       await open(app, onChange);
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.selectAllTable,
         event: new KeyboardEvent('keydown', { key: 'a' }),
       });

@@ -498,7 +498,7 @@ describe('SchemaSQL', () => {
     await flush();
     expect(contentOf(mounted)).toBeTruthy();
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: 'stop' as any,
       event: new KeyboardEvent('keydown', { key: 'Escape' }),
     });

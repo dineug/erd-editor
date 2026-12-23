@@ -1,30 +1,32 @@
+import { Exit, Subject } from '@dineug/fx';
 import { type AnyAction } from '@dineug/r-html';
-import { Subject, Subscription } from 'rxjs';
 
+import { HookStore } from '@/engine/hooks';
 import { hooks as relationshipHooks } from '@/engine/modules/relationship/hooks';
 import { hooks as tableHooks } from '@/engine/modules/table/hooks';
 import { hooks as tableColumnHooks } from '@/engine/modules/table-column/hooks';
 import type { Store } from '@/engine/store';
+import type { Unsubscribe } from '@/internal-types';
 import { arrayHas } from '@/utils/arrayHas';
 
 type Task = {
   pattern: ReturnType<typeof arrayHas<string>>;
-  action$: Subject<AnyAction>;
-  subscription: Subscription;
+  action$: Subject<AnyAction, never>;
+  unsubscribe: Unsubscribe;
 };
 
 const hooks = [...tableHooks, ...tableColumnHooks, ...relationshipHooks];
 
 export function createHooks(store: Store) {
-  const getState = () => store.state;
+  const hookStore = { getState: () => store.state, context: store.context };
 
   const tasks: Task[] = hooks.map(([pattern, hook]) => {
-    const action$ = new Subject<AnyAction>();
+    const action$ = Subject.make<AnyAction>();
 
     return {
       pattern: arrayHas(pattern.map(String)),
       action$,
-      subscription: hook(action$, getState, store.context),
+      unsubscribe: hook(action$).provide(HookStore, hookStore).subscribe(),
     };
   });
 
@@ -32,16 +34,16 @@ export function createHooks(store: Store) {
     for (const action of actions) {
       for (const task of tasks) {
         if (task.pattern(action.type)) {
-          task.action$.next(action);
+          task.action$.push(action);
         }
       }
     }
   });
 
   const destroy = () => {
-    tasks.forEach(({ action$, subscription }) => {
-      subscription.unsubscribe();
-      action$.complete();
+    tasks.forEach(({ action$, unsubscribe }) => {
+      unsubscribe();
+      action$.terminate(Exit.success);
     });
     tasks.splice(0, tasks.length);
     unsubscribe();

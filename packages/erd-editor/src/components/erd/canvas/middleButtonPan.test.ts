@@ -236,7 +236,7 @@ describe('middlePanPress$', () => {
     const heard: MouseEvent[] = [];
     const onShell = vi.fn();
     fixture.shell.addEventListener('mousedown', onShell);
-    const subscription = middlePanPress$(fixture.shell).subscribe(event =>
+    const dispose = middlePanPress$(fixture.shell).subscribe(event =>
       heard.push(event)
     );
 
@@ -246,13 +246,13 @@ describe('middlePanPress$', () => {
       expect(onShell).not.toHaveBeenCalled();
       expect(heard).toEqual([event]);
     } finally {
-      subscription.unsubscribe();
+      dispose();
     }
   });
 
   it('passes over a forward that carries a press of another button', () => {
     const heard: MouseEvent[] = [];
-    const subscription = middlePanPress$(fixture.shell).subscribe(event =>
+    const dispose = middlePanPress$(fixture.shell).subscribe(event =>
       heard.push(event)
     );
 
@@ -265,7 +265,7 @@ describe('middlePanPress$', () => {
 
       expect(heard).toEqual([]);
     } finally {
-      subscription.unsubscribe();
+      dispose();
     }
   });
 });

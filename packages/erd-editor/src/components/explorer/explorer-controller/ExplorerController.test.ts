@@ -61,7 +61,7 @@ const count = () => countText(app.store, i18n);
 const searches = () => vi.mocked(findMatches).mock.calls.length;
 
 const chord = async () => {
-  app.shortcut$.next({
+  app.shortcut$.push({
     type: KeyBindingName.findReplace,
     event: new KeyboardEvent('keydown'),
   });

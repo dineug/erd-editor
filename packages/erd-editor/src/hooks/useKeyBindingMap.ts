@@ -78,7 +78,7 @@ export function useKeyBindingMap(ctx: Ctx, root: Ref<HTMLDivElement>) {
               event.stopPropagation();
             }
 
-            shortcut$.next({ type, event });
+            shortcut$.push({ type, event });
           };
         });
 

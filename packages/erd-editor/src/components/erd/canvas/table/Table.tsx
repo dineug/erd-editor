@@ -4,7 +4,6 @@ import { query } from '@dineug/erd-editor-schema';
 import { FC, observable, onMounted, repeat } from '@dineug/r-html';
 import type { Node as KonvaNode } from 'konva/lib/Node';
 import type { Stage } from 'konva/lib/Stage';
-import type { Subscription } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { useDiffMap } from '@/components/diffContext';
@@ -99,7 +98,7 @@ import {
 import { removeTableAction$ } from '@/engine/modules/table/generator.actions';
 import { addColumnAction$ } from '@/engine/modules/table-column/generator.actions';
 import { useUnmounted } from '@/hooks/useUnmounted';
-import type { Table } from '@/internal-types';
+import type { Table, Unsubscribe } from '@/internal-types';
 import {
   findColumnDropTarget,
   isDropInPlace,
@@ -121,6 +120,7 @@ import { diffOutline, diffTextColor } from '@/utils/diff/diff';
 import { dragendColumnAllAction, openColorPickerAction } from '@/utils/emitter';
 import { drag$ } from '@/utils/globalEventObservable';
 import { CURSOR_GRABBING } from '@/utils/stageCursor';
+import { onComplete } from '@/utils/subscription';
 import {
   getTableGroupTint,
   getTableHeaderTint,
@@ -232,7 +232,7 @@ const Table: FC<TableProps> = (props, ctx) => {
 
   const doubleClick = createDoubleClickGuard();
 
-  let dragoverSubscription: Subscription | null = null;
+  let stopDragover: Unsubscribe | null = null;
   let dragLayerStage: Stage | null = null;
   let flip: KonvaFlip | null = null;
 
@@ -418,10 +418,10 @@ const Table: FC<TableProps> = (props, ctx) => {
 
   const handleDragendColumn = () => {
     const { store, emitter } = app.value;
-    if (!dragoverSubscription && state.dragstartId === null) return;
+    if (!stopDragover && state.dragstartId === null) return;
 
-    dragoverSubscription?.unsubscribe();
-    dragoverSubscription = null;
+    stopDragover?.();
+    stopDragover = null;
     dragLayerStage = null;
     state.dragstartId = null;
 
@@ -452,7 +452,7 @@ const Table: FC<TableProps> = (props, ctx) => {
     const stage = event.target?.getStage() ?? null;
     if (!stage) return;
 
-    dragoverSubscription?.unsubscribe();
+    stopDragover?.();
     dragLayerStage = stage;
     state.dragstartId = columnId;
     flip ??= createKonvaFlip(() => stage.find<KonvaNode>('.column-row'));
@@ -469,13 +469,13 @@ const Table: FC<TableProps> = (props, ctx) => {
 
     store.dispatch(dragstartColumnAction$());
 
-    dragoverSubscription = drag$.subscribe({
+    const release = holdSceneCursor(event, CURSOR_GRABBING);
+    stopDragover = drag$.finalize(release).subscribe({
       next: ({ event: move }) => {
         handleDragoverColumn(move);
       },
-      complete: handleDragendColumn,
+      terminate: onComplete(handleDragendColumn),
     });
-    dragoverSubscription.add(holdSceneCursor(event, CURSOR_GRABBING));
   };
 
   onMounted(() => {
@@ -486,17 +486,17 @@ const Table: FC<TableProps> = (props, ctx) => {
         // The table a drag began in lets go of it too, since the end may come
         // from the editor turning readonly rather than from its own drop.
         dragendColumnAll: () => {
-          dragoverSubscription?.unsubscribe();
-          dragoverSubscription = null;
+          stopDragover?.();
+          stopDragover = null;
           dragLayerStage = null;
           state.dragstartId = null;
           endColumnDragPointer(app.value.store.state);
         },
       }),
       () => {
-        dragoverSubscription && endColumnDragPointer(app.value.store.state);
-        dragoverSubscription?.unsubscribe();
-        dragoverSubscription = null;
+        stopDragover && endColumnDragPointer(app.value.store.state);
+        stopDragover?.();
+        stopDragover = null;
         flip?.cancel();
       }
     );

@@ -1,9 +1,10 @@
+import type { Stream } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
 import { isNil } from 'es-toolkit';
-import { Observable } from 'rxjs';
 
 import { ReadonlyIgnoreActionTypes } from '@/engine/actions';
 import { notEmptyActions } from '@/engine/rx-operators/notEmptyActions';
+import { safely } from '@/engine/rx-operators/safely';
 import { arrayHas } from '@/utils/arrayHas';
 import { bHas } from '@/utils/bit';
 
@@ -28,14 +29,10 @@ export const readonlyIgnoreFilter = (
     );
   };
 
-  return (source$: Observable<Array<AnyAction>>) =>
-    new Observable<Array<AnyAction>>(subscriber =>
-      source$.subscribe({
-        next: actions => {
-          subscriber.next(getReadonly() ? actions.filter(predicate) : actions);
-        },
-        error: err => subscriber.error(err),
-        complete: () => subscriber.complete(),
-      })
-    ).pipe(notEmptyActions);
+  return (self: Stream<Array<AnyAction>, never, never>) =>
+    self
+      .map(
+        safely(actions => (getReadonly() ? actions.filter(predicate) : actions))
+      )
+      .through(notEmptyActions);
 };

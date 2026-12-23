@@ -1,5 +1,5 @@
+import { Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject, Subscription } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { createTestAppContext } from '@/__test-utils__';
@@ -12,7 +12,7 @@ import {
   StartRelationshipType,
 } from '@/constants/schema';
 import { Clock } from '@/engine/clock';
-import type { HookEffect } from '@/engine/hooks';
+import { type HookEffect, HookStore } from '@/engine/hooks';
 import {
   addDictionaryAction,
   removeDictionaryAction,
@@ -79,7 +79,7 @@ const [identificationHook, startRelationshipHook, relationshipSortHook] =
 
 const stores: Store[] = [];
 const rxStores: RxStore[] = [];
-const subscriptions: Subscription[] = [];
+const subscriptions: Array<() => void> = [];
 
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 /** Past every window: a drag's sort waits 5 ms, the other hooks a microtask or two. */
@@ -100,14 +100,21 @@ function createTestStore({ routes }: { routes?: boolean } = {}): Store {
 }
 
 async function run(effect: HookEffect, store: Store) {
-  const action$ = new Subject<AnyAction>();
-  subscriptions.push(effect(action$, () => store.state, store.context));
+  const action$ = Subject.make<AnyAction>();
+  subscriptions.push(
+    effect(action$)
+      .provide(HookStore, {
+        getState: () => store.state,
+        context: store.context,
+      })
+      .subscribe()
+  );
   await tick();
 
   return {
     fire: (type = 'test.trigger', tags?: number) =>
-      action$.next({ type, payload: undefined, tags }),
-    dispatch: (action: AnyAction) => action$.next(action),
+      action$.push({ type, payload: undefined, tags }),
+    dispatch: (action: AnyAction) => action$.push(action),
   };
 }
 
@@ -138,7 +145,7 @@ const rel = (store: Store, id: string) =>
   store.state.collections.relationshipEntities[id];
 
 afterEach(() => {
-  subscriptions.splice(0).forEach(subscription => subscription.unsubscribe());
+  subscriptions.splice(0).forEach(unsubscribe => unsubscribe());
   stores.splice(0).forEach(store => store.destroy());
   rxStores.splice(0).forEach(store => store.destroy());
   vi.mocked(relationshipSort).mockClear();

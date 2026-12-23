@@ -1,18 +1,10 @@
+import { Exit, Stream, Subject } from '@dineug/fx';
 import {
   AnyAction,
   CompositionActions,
   compositionActionsFlat,
 } from '@dineug/r-html';
-import { isFunction, isNil } from 'es-toolkit';
-import {
-  debounceTime,
-  filter,
-  Observable,
-  startWith,
-  Subject,
-  Subscription,
-  switchMap,
-} from 'rxjs';
+import { isNil } from 'es-toolkit';
 
 import {
   batchVersion,
@@ -74,7 +66,7 @@ export type RxStore = Store & {
   undoSheet: (sheet: DictionaryKind) => void;
   redoSheet: (sheet: DictionaryKind) => void;
   resetHistory: () => void;
-  change$: Observable<Array<AnyAction>>;
+  change$: Stream<Array<AnyAction>, never, never>;
   /**
    * Closes the stream groups the history is still buffering, now. A no-op
    * unless the store was created with manualStreamFlush.
@@ -128,7 +120,7 @@ export function createRxStore(
     observable = true,
   }: RxStoreOptions = {}
 ): RxStore {
-  const subscriptionSet = new Set<Subscription | Unsubscribe>();
+  const subscriptionSet = new Set<Unsubscribe>();
   const store = createStore(context, observable);
   // Before the first version is stamped, so every one this store writes holds
   // its editor's slot.
@@ -173,32 +165,31 @@ export function createRxStore(
       ? sheetHistoryOf(actions)
       : null;
     if (sheetHistory) pushSheetHistory(store, sheetHistory)(actions);
-    else historyInput$.next(actions);
+    else historyInput$.push(actions);
   };
 
   const getView = () => getActiveView(store.state);
 
-  const dispatch$ = new Subject<Array<AnyAction>>();
+  const dispatch$ = Subject.make<Array<AnyAction>>();
   // The one seam a view has: what is dispatched is read against the state as
   // it stands, so a batch that opens or closes a view is classified before it.
-  const viewRedirected$ = dispatch$.pipe(viewActionRedirect(getView));
+  const viewRedirected$ = dispatch$.through(viewActionRedirect(getView));
   // A setting a readonly reader turns stays its own screen (Tag.screen), which
   // the history, change$ and the outbound pipe drop and both filters pass.
   const redirected$ = readonlyEditState
-    ? viewRedirected$.pipe(readonlyScreenTag(getReadonly, () => store.state))
+    ? viewRedirected$.through(readonlyScreenTag(getReadonly, () => store.state))
     : viewRedirected$;
   // An undo entry reads the state its batch has not reached yet, so the history
   // holds one subscription ahead of the reducer and a reset swaps only the
   // stream grouping behind it, which drops what that grouping still buffers.
-  const historyInput$ = new Subject<Array<AnyAction>>();
-  const historyReset$ = new Subject<void>();
+  const historyInput$ = Subject.make<Array<AnyAction>>();
+  const historyReset$ = Subject.make<void>();
   // One notifier for the store's whole life, so the chain a reset starts
   // listens to the same one.
-  const flush$ = new Subject<void>();
-  const history$ = historyReset$.pipe(
-    startWith(undefined),
-    switchMap(() =>
-      historyInput$.pipe(
+  const flush$ = Subject.make<void>();
+  const history$ = Stream.concat(Stream.of(undefined), historyReset$).switchMap(
+    () =>
+      historyInput$.through(
         groupByStreamActions(
           StreamActionTypes,
           [
@@ -211,20 +202,16 @@ export function createRxStore(
           manualStreamFlush ? flushOnNotifier(flush$) : undefined
         )
       )
-    )
   );
   // While readonly only a peer's edit passes, and the element sends no change
   // event for it then; a setting or the viewport a reader turns is its own
   // screen, no edit to save.
-  const change$ = new Observable<Array<AnyAction>>(subscriber =>
-    store.subscribe(actions => subscriber.next(actions))
-  ).pipe(
-    actionsFilter(ChangeActionTypes),
-    ignoreTagFilter([Tag.screen]),
-    lockIgnoreFilter(() => store.state.settings.lockSettings),
-    readonlyIgnoreFilter(getReadonly, [Tag.shared], ChangeActionTypes),
-    debounceTime(200)
-  );
+  const change$ = Stream.fromCallback<Array<AnyAction>>(store.subscribe)
+    .through(actionsFilter(ChangeActionTypes))
+    .through(ignoreTagFilter([Tag.screen]))
+    .through(lockIgnoreFilter(() => store.state.settings.lockSettings))
+    .through(readonlyIgnoreFilter(getReadonly, [Tag.shared], ChangeActionTypes))
+    .debounce(200);
 
   // Only a batch holding a change or the handshake takes the next version, so
   // presence or a selection takes the version the clock holds. A pan a view
@@ -248,7 +235,7 @@ export function createRxStore(
 
   const dispatchSync = (...compositionActions: CompositionActions) => {
     const actions = toActions(compositionActions);
-    dispatch$.next(actions);
+    dispatch$.push(actions);
   };
 
   const dispatch = (...compositionActions: CompositionActions) => {
@@ -256,21 +243,19 @@ export function createRxStore(
   };
 
   const destroy = () => {
-    Array.from(subscriptionSet).forEach(sub =>
-      isFunction(sub) ? sub() : sub.unsubscribe()
-    );
+    Array.from(subscriptionSet).forEach(unsubscribe => unsubscribe());
     subscriptionSet.clear();
     store.destroy();
     hooks.destroy();
     history.clear();
     clearSheetHistories();
-    dispatch$.complete();
-    flush$.complete();
+    dispatch$.terminate(Exit.success);
+    flush$.terminate(Exit.success);
   };
 
   /** Empties both stacks, dropping a stream burst still being grouped as well. */
   const resetHistory = () => {
-    historyReset$.next();
+    historyReset$.push();
     history.clear();
     clearSheetHistories();
   };
@@ -299,7 +284,7 @@ export function createRxStore(
 
   // The history groups stream actions in one stage, so a single tick closes it.
   const flushStreamBuffers = () => {
-    if (manualStreamFlush) flush$.next();
+    if (manualStreamFlush) flush$.push();
   };
 
   // An editor built before the slot stamps its presence one past its own clock,
@@ -323,27 +308,25 @@ export function createRxStore(
     .add(history$.subscribe(pushHistory(store, history)))
     .add(
       redirected$
-        .pipe(
-          actionsFilter(HistoryActionTypes),
-          ignoreTagFilter([Tag.changeOnly, Tag.shared, Tag.screen]),
-          // A readonly reader records no entry, its scrolls and zooms included,
-          // so an undo once writable again takes back nothing made while reading.
-          filter(() => !getReadonly()),
-          viewIgnoreFilter(getView)
-        )
+        .through(actionsFilter(HistoryActionTypes))
+        .through(ignoreTagFilter([Tag.changeOnly, Tag.shared, Tag.screen]))
+        // A readonly reader records no entry, its scrolls and zooms included,
+        // so an undo once writable again takes back nothing made while reading.
+        .filter(() => !getReadonly())
+        .through(viewIgnoreFilter(getView))
         .subscribe(toHistory)
     )
     .add(
       redirected$
-        .pipe(
+        .through(
           readonlyIgnoreFilter(
             getReadonly,
             [Tag.shared, Tag.screen],
             readonlyEditState ? EditStateOpenActionTypes : [],
             readonlyEditState ? opensEditDialog : undefined
-          ),
-          viewIgnoreFilter(getView, [Tag.shared, Tag.screen])
+          )
         )
+        .through(viewIgnoreFilter(getView, [Tag.shared, Tag.screen]))
         .subscribe(store.dispatchSync)
     )
     .add(mergeClock())

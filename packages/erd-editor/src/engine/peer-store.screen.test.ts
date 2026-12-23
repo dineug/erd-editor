@@ -109,7 +109,7 @@ function openReader(value: string, { replica = false } = {}): Reader {
   replicaStore?.setInitialValue(value);
 
   const changes: string[][] = [];
-  const subscription = rxStore.change$.subscribe(actions =>
+  const unsubscribe = rxStore.change$.subscribe(actions =>
     changes.push(actions.map(({ type }) => type))
   );
 
@@ -130,7 +130,7 @@ function openReader(value: string, { replica = false } = {}): Reader {
       readonly = true;
     },
     destroy: () => {
-      subscription.unsubscribe();
+      unsubscribe();
       sharedStore.destroy();
       rxStore.destroy();
       replicaStore?.destroy();

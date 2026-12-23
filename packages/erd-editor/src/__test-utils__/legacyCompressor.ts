@@ -1,6 +1,6 @@
+import type { Stream } from '@dineug/fx';
 import type { AnyAction } from '@dineug/r-html';
 import { last } from 'es-toolkit';
-import { map, type Observable, throttleTime } from 'rxjs';
 
 import {
   SharedStreamActionTypes,
@@ -26,28 +26,30 @@ const hasSharedStreamActionTypes = arrayHas<string>(SharedStreamActionTypes);
  */
 export const createLegacyStreamActionsCompressor =
   (streamBufferOperator?: StreamBufferOperator) =>
-  (source$: Observable<Array<AnyAction>>) =>
-    source$.pipe(
-      groupByStreamActions(
-        SharedStreamActionTypes,
-        [],
-        throttleTime(100, undefined, { leading: true, trailing: true })
-      ),
-      map(actions =>
+  (self: Stream<Array<AnyAction>, never, never>) =>
+    self
+      .through(
+        groupByStreamActions(SharedStreamActionTypes, [], presence$ =>
+          presence$.throttle(100, { leading: true, trailing: true })
+        )
+      )
+      .map(actions =>
         hasSharedStreamActionTypes(actions[0]?.type)
           ? [last(actions) as AnyAction]
           : actions
-      ),
-      groupByStreamActions(
-        StreamActionTypes,
-        [
-          ['@@move', StreamRegroupMoveActionTypes],
-          ['@@scroll', StreamRegroupScrollActionTypes],
-          ['@@color', StreamRegroupColorActionTypes],
-        ],
-        streamBufferOperator
-      ),
-      map(actions => {
+      )
+      .through(
+        groupByStreamActions(
+          StreamActionTypes,
+          [
+            ['@@move', StreamRegroupMoveActionTypes],
+            ['@@scroll', StreamRegroupScrollActionTypes],
+            ['@@color', StreamRegroupColorActionTypes],
+          ],
+          streamBufferOperator
+        )
+      )
+      .map(actions => {
         if (!hasStreamActionTypes(actions[0]?.type)) {
           return actions;
         }
@@ -58,5 +60,4 @@ export const createLegacyStreamActionsCompressor =
         }
 
         return redoActions.length ? redoActions : actions;
-      })
-    );
+      });

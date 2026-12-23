@@ -396,7 +396,7 @@ describe('ThemeBuilder', () => {
     it('closes the panel on the stop shortcut', async () => {
       const { app } = await setup();
 
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.stop,
         event: new KeyboardEvent('keydown', { key: 'Escape' }),
       });
@@ -409,7 +409,7 @@ describe('ThemeBuilder', () => {
     it('ignores shortcuts other than stop', async () => {
       const { app } = await setup();
 
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.selectAllTable,
         event: new KeyboardEvent('keydown'),
       });
@@ -495,7 +495,7 @@ describe('ThemeBuilder', () => {
       mounted = null;
       await flush();
 
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.stop,
         event: new KeyboardEvent('keydown'),
       });

@@ -25,7 +25,7 @@ export function setStageCursor(container: HTMLElement, cursor: string): void {
  * over, and hands back the release that shows what the last hover asked for.
  *
  * @example
- * drag$.subscribe(handleMove).add(holdStageCursor(container, CURSOR_GRABBING));
+ * drag$.finalize(holdStageCursor(container, CURSOR_GRABBING)).subscribe(move);
  */
 export function holdStageCursor(
   container: HTMLElement,
