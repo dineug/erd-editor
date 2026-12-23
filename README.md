@@ -177,7 +177,7 @@ through their stores, `app` is erd-editor.io, and the rest are private libraries
 in.
 
 <details>
-<summary>All 21 packages</summary>
+<summary>All 22 packages</summary>
 
 | Folder | npm name | Description |
 | --- | --- | --- |
@@ -185,6 +185,7 @@ in.
 | [`erd-editor-yjs`](./packages/erd-editor-yjs) | `@dineug/erd-editor-yjs` | The published Yjs binding, which keeps an `<erd-editor>` or a headless peer store in step through a `Y.Doc` |
 | [`erd-editor-schema`](./packages/erd-editor-schema) | `@dineug/erd-editor-schema` | The v2/v3 document schema, parsing, serializers, queries and LWW operators |
 | [`schema-sql-parser`](./packages/schema-sql-parser) | `@dineug/schema-sql-parser` | Permissive DDL parser used for SQL import |
+| [`fx`](./packages/fx) | `@dineug/fx` | The reactive runtime the editor runs on: streams, dependency injection |
 | [`uuid`](./packages/uuid) | `@dineug/uuid` | UUIDv7 and the Uuid25 encoding, the ids the editor mints |
 | [`r-html`](./packages/r-html) | `@dineug/r-html` | The tagged-template rendering framework and store the editor is built on |
 | [`vite-plugin-r-html`](./packages/vite-plugin-r-html) | `@dineug/vite-plugin-r-html` | JSX → tagged templates, plus HMR boundaries |

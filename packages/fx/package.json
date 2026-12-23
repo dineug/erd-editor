@@ -1,0 +1,34 @@
+{
+  "name": "@dineug/fx",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Effect, Stream, Layer and Signal: the reactive runtime the editor runs on, with no dependency",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "license": "MIT",
+  "scripts": {
+    "test:dev": "vp test dev",
+    "test:coverage": "vp test run --coverage"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@typescript/typescript6": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "fast-check": "^4.5.3",
+    "rxjs": "^7.8.1",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plugin-dts": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}

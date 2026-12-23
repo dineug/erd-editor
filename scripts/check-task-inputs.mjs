@@ -355,11 +355,11 @@ for (const dir of packageDirs) {
   }
 }
 
-if (libraryCount !== 14) {
-  problems.push(`expected 14 library configs, found ${libraryCount}`);
+if (libraryCount !== 15) {
+  problems.push(`expected 15 library configs, found ${libraryCount}`);
 }
-if (factoryCount !== 13) {
-  problems.push(`expected 13 defineLibraryConfig consumers, found ${factoryCount}`);
+if (factoryCount !== 14) {
+  problems.push(`expected 14 defineLibraryConfig consumers, found ${factoryCount}`);
 }
 if (sharedTaskCount !== 1) {
   problems.push(

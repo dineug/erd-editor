@@ -53,6 +53,10 @@
       "path": "packages/uuid",
     },
     {
+      "name": "fx",
+      "path": "packages/fx",
+    },
+    {
       "name": "r-html",
       "path": "packages/r-html",
     },
