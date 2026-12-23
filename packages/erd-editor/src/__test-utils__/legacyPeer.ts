@@ -1,18 +1,11 @@
 import { toDocumentJson, toJson } from '@dineug/erd-editor-schema';
+import { Exit, Stream, Subject } from '@dineug/fx';
 import {
   type AnyAction,
   type CompositionActions,
   compositionActionsFlat,
 } from '@dineug/r-html';
 import { isEmpty } from 'es-toolkit/compat';
-import {
-  filter,
-  map,
-  merge,
-  Observable,
-  Subject,
-  type Subscription,
-} from 'rxjs';
 
 import { createLegacyStreamActionsCompressor } from '@/__test-utils__/legacyCompressor';
 import type { MeshPeer } from '@/__test-utils__/peerMesh';
@@ -120,21 +113,19 @@ export function createLegacyPeer({
   const editorId = rxStore.state.editor.id;
   const sharedMeta = { editorId, nickname };
   const subscribers = new Set<(actions: AnyAction[]) => void>();
-  const internal$ = new Subject<Array<AnyAction>>();
-  const opening$ = new Subject<void>();
-  const closing$ = new Subject<void>();
-  const flush$ = new Subject<void>();
+  const internal$ = Subject.make<Array<AnyAction>>();
+  const opening$ = Subject.make<void>();
+  const closing$ = Subject.make<void>();
+  const flush$ = Subject.make<void>();
   const compressor = createLegacyStreamActionsCompressor(
     flushOnNotifier(flush$)
   );
   const flusher = createStreamFlusher(rxStore, {
     flushStreamBuffers: () => {
-      for (let tick = 0; tick < FLUSH_TICKS; tick++) flush$.next();
+      for (let tick = 0; tick < FLUSH_TICKS; tick++) flush$.push();
     },
   });
-  const reduced$ = new Observable<Array<AnyAction>>(subscriber =>
-    rxStore.subscribe(actions => subscriber.next(actions))
-  );
+  const reduced$ = Stream.fromCallback<Array<AnyAction>>(rxStore.subscribe);
 
   let subscribed = false;
   let batches = 0;
@@ -156,33 +147,31 @@ export function createLegacyPeer({
   };
 
   const requestLWW = () => {
-    internal$.next([{ ...getLWWAction(), version: clock.getVersion() }]);
+    internal$.push([{ ...getLWWAction(), version: clock.getVersion() }]);
   };
 
-  const subscriptions: Array<Subscription | (() => void)> = [
+  const subscriptions: Array<() => void> = [
     rxStore.subscribe(actions =>
       actions.forEach(action => clock.merge(action.version))
     ),
-    merge(reduced$, internal$)
-      .pipe(
-        actionsFilter(SharedActionTypes),
-        ignoreTagFilter([Tag.shared, Tag.screen]),
-        compressor,
-        bufferCircuitBreaker(opening$, closing$),
-        compressor,
-        map(actions =>
-          attachActionsTag(
-            Tag.shared,
-            actions.map(action => {
-              const sent = {
-                ...action,
-                meta: { ...action.meta, ...sharedMeta },
-              };
-              return hasFollowingActionTypes(action.type)
-                ? attachActionTag(Tag.following, sent)
-                : sent;
-            })
-          )
+    Stream.merge(reduced$, internal$)
+      .through(actionsFilter(SharedActionTypes))
+      .through(ignoreTagFilter([Tag.shared, Tag.screen]))
+      .through(compressor)
+      .through(bufferCircuitBreaker(opening$, closing$))
+      .through(compressor)
+      .map(actions =>
+        attachActionsTag(
+          Tag.shared,
+          actions.map(action => {
+            const sent = {
+              ...action,
+              meta: { ...action.meta, ...sharedMeta },
+            };
+            return hasFollowingActionTypes(action.type)
+              ? attachActionTag(Tag.following, sent)
+              : sent;
+          })
         )
       )
       .subscribe(actions => {
@@ -190,12 +179,10 @@ export function createLegacyPeer({
         subscribers.forEach(fn => fn(actions));
       }),
     reduced$
-      .pipe(
-        filter(
-          actions =>
-            subscribed &&
-            actions.some(({ type }) => type === initialLoadJsonAction.type)
-        )
+      .filter(
+        actions =>
+          subscribed &&
+          actions.some(({ type }) => type === initialLoadJsonAction.type)
       )
       .subscribe(requestLWW),
   ];
@@ -228,7 +215,7 @@ export function createLegacyPeer({
 
     const { lww } = rxStore.state;
     if (batch.some(({ type }) => type === getLWWAction.type) && !isEmpty(lww)) {
-      internal$.next([
+      internal$.push([
         { ...mergeLWWAction({ lww }), version: clock.getVersion() },
       ]);
     }
@@ -246,7 +233,7 @@ export function createLegacyPeer({
     subscribers.add(fn);
     if (!subscribed) {
       subscribed = true;
-      opening$.next();
+      opening$.push();
       requestLWW();
     }
 
@@ -281,12 +268,10 @@ export function createLegacyPeer({
     undo,
     subscribe,
     destroy: () => {
-      subscriptions.forEach(sub =>
-        typeof sub === 'function' ? sub() : sub.unsubscribe()
-      );
+      subscriptions.forEach(unsubscribe => unsubscribe());
       subscribers.clear();
       [internal$, opening$, closing$, flush$].forEach(subject =>
-        subject.complete()
+        subject.terminate(Exit.success)
       );
       rxStore.destroy();
     },

@@ -1,10 +1,10 @@
+import { Exit, Subject } from '@dineug/fx';
 import {
   createContext,
   observable,
   reduxDevtools,
   useContext,
 } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 
 import { Actions, actions } from '@/engine/actions';
 import {
@@ -26,8 +26,8 @@ export type AppContext = EngineContext & {
   actions: Actions;
   store: RxStore;
   keyBindingMap: KeyBindingMap;
-  shortcut$: Subject<{ type: KeyBindingName; event: KeyboardEvent }>;
-  keydown$: Subject<KeyboardEvent>;
+  shortcut$: Subject<{ type: KeyBindingName; event: KeyboardEvent }, never>;
+  keydown$: Subject<KeyboardEvent, never>;
   emitter: Emitter;
   /** Set once appDestroy has run, so a render it sets off knows nothing is left to read. */
   lifecycle: { destroyed: boolean };
@@ -51,11 +51,11 @@ export function createAppContext(
   const engineContext = createEngineContext(ctx);
   const store = createRxStore(engineContext, storeOptions);
   const keyBindingMap = observable(createKeyBindingMap(), { shallow: true });
-  const shortcut$ = new Subject<{
+  const shortcut$ = Subject.make<{
     type: KeyBindingName;
     event: KeyboardEvent;
   }>();
-  const keydown$ = new Subject<KeyboardEvent>();
+  const keydown$ = Subject.make<KeyboardEvent>();
   const emitter = new Emitter();
 
   if (import.meta.env.DEV && devtools) {
@@ -86,7 +86,7 @@ export function appDestroy(app: AppContext) {
   app.lifecycle.destroyed = true;
   app.store.dispatchSync(initialClearAction());
   app.store.destroy();
-  app.keydown$.complete();
-  app.shortcut$.complete();
+  app.keydown$.terminate(Exit.success);
+  app.shortcut$.terminate(Exit.success);
   app.emitter.clear();
 }

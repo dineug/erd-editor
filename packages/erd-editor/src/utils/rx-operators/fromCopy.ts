@@ -1,12 +1,12 @@
-import { Observable } from 'rxjs';
+import { Stream } from '@dineug/fx';
 
 import { Emitter } from '@/utils/emitter';
 
 export const fromCopy = (emitter: Emitter) =>
-  new Observable<ClipboardEvent>(subscriber =>
+  Stream.fromCallback<ClipboardEvent>(push =>
     emitter.on({
       copy: ({ payload: { event } }) => {
-        subscriber.next(event);
+        push(event);
       },
     })
   );

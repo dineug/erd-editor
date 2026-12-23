@@ -1,20 +1,16 @@
 import { onUnmounted } from '@dineug/r-html';
-import { isFunction } from 'es-toolkit';
-import { Subscription } from 'rxjs';
 
 import { Unsubscribe } from '@/internal-types';
 
 export function useUnmounted() {
-  const unsubscribeSet = new Set<Unsubscribe | Subscription>();
+  const unsubscribeSet = new Set<Unsubscribe>();
 
-  const addUnsubscribe = (...args: Array<Unsubscribe | Subscription>) => {
+  const addUnsubscribe = (...args: Array<Unsubscribe>) => {
     args.forEach(unsubscribe => unsubscribeSet.add(unsubscribe));
   };
 
   onUnmounted(() => {
-    Array.from(unsubscribeSet).forEach(unsubscribe =>
-      isFunction(unsubscribe) ? unsubscribe() : unsubscribe.unsubscribe()
-    );
+    Array.from(unsubscribeSet).forEach(unsubscribe => unsubscribe());
     unsubscribeSet.clear();
   });
 

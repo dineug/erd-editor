@@ -1,5 +1,5 @@
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import {
   afterEach,
   beforeEach,
@@ -22,11 +22,11 @@ const STREAM_B = 'stream.b';
 const PLAIN = 'plain.a';
 
 function createHarness() {
-  const notifier$ = new Subject<void>();
-  const source$ = new Subject<Array<AnyAction>>();
+  const notifier$ = Subject.make<void>();
+  const source$ = Subject.make<Array<AnyAction>>();
   const emitted: Array<Array<AnyAction>> = [];
   source$
-    .pipe(
+    .through(
       groupByStreamActions([STREAM_A, STREAM_B], [], flushOnNotifier(notifier$))
     )
     .subscribe(actions => emitted.push(actions));
@@ -45,12 +45,12 @@ describe('flushOnNotifier', () => {
   it('holds a stream group past any quiet period until the notifier fires', () => {
     const { notifier$, source$, emitted } = createHarness();
 
-    source$.next([action(STREAM_A, 1)]);
-    source$.next([action(STREAM_A, 2)]);
+    source$.push([action(STREAM_A, 1)]);
+    source$.push([action(STREAM_A, 2)]);
     vi.advanceTimersByTime(10_000);
     expect(emitted).toEqual([]);
 
-    notifier$.next();
+    notifier$.push();
 
     expect(emitted).toEqual([[action(STREAM_A, 1), action(STREAM_A, 2)]]);
   });
@@ -58,8 +58,8 @@ describe('flushOnNotifier', () => {
   it('closes every armed group on one tick, each as its own batch', () => {
     const { notifier$, source$, emitted } = createHarness();
 
-    source$.next([action(STREAM_A, 1), action(STREAM_B, 2)]);
-    notifier$.next();
+    source$.push([action(STREAM_A, 1), action(STREAM_B, 2)]);
+    notifier$.push();
 
     expect(emitted).toEqual([[action(STREAM_A, 1)], [action(STREAM_B, 2)]]);
   });
@@ -67,7 +67,7 @@ describe('flushOnNotifier', () => {
   it('leaves plain actions to pass at once, without waiting for a tick', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([action(PLAIN, 1), action(STREAM_A, 2)]);
+    source$.push([action(PLAIN, 1), action(STREAM_A, 2)]);
 
     expect(emitted).toEqual([[action(PLAIN, 1)]]);
   });
@@ -75,13 +75,13 @@ describe('flushOnNotifier', () => {
   it('emits nothing for a tick with no group armed, before or after a flush', () => {
     const { notifier$, source$, emitted } = createHarness();
 
-    notifier$.next();
+    notifier$.push();
     expect(emitted).toEqual([]);
 
-    source$.next([action(STREAM_A, 1)]);
-    notifier$.next();
-    notifier$.next();
-    notifier$.next();
+    source$.push([action(STREAM_A, 1)]);
+    notifier$.push();
+    notifier$.push();
+    notifier$.push();
 
     expect(emitted).toEqual([[action(STREAM_A, 1)]]);
   });
@@ -89,10 +89,10 @@ describe('flushOnNotifier', () => {
   it('re-arms a group for the values that arrive after a tick', () => {
     const { notifier$, source$, emitted } = createHarness();
 
-    source$.next([action(STREAM_A, 1)]);
-    notifier$.next();
-    source$.next([action(STREAM_A, 2)]);
-    notifier$.next();
+    source$.push([action(STREAM_A, 1)]);
+    notifier$.push();
+    source$.push([action(STREAM_A, 2)]);
+    notifier$.push();
 
     expect(emitted).toEqual([[action(STREAM_A, 1)], [action(STREAM_A, 2)]]);
   });
@@ -100,10 +100,10 @@ describe('flushOnNotifier', () => {
   it('stays quiet without throwing once the notifier has completed', () => {
     const { notifier$, source$, emitted } = createHarness();
 
-    notifier$.complete();
-    source$.next([action(STREAM_A, 1)]);
+    notifier$.terminate(Exit.success);
+    source$.push([action(STREAM_A, 1)]);
 
-    expect(() => notifier$.next()).not.toThrow();
+    expect(() => notifier$.push()).not.toThrow();
     expect(emitted).toEqual([]);
   });
 });

@@ -1,6 +1,5 @@
 import { FC, nextTick, onMounted } from '@dineug/r-html';
 import { get } from 'es-toolkit/compat';
-import { filter } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { insetPastExplorer } from '@/components/erd-editor/viewportLayout';
@@ -110,7 +109,7 @@ const ThemeBuilder: FC<ThemeBuilderProps> = (props, ctx) => {
 
     addUnsubscribe(
       shortcut$
-        .pipe(filter(({ type }) => type === KeyBindingName.stop))
+        .filter(({ type }) => type === KeyBindingName.stop)
         .subscribe(handleClose),
       emitter.on({ openThemeBuilder: handleToggle })
     );

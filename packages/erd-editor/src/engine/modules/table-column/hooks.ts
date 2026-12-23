@@ -1,15 +1,9 @@
 import { query } from '@dineug/erd-editor-schema';
+import { Stream } from '@dineug/fx';
 import { type AnyAction } from '@dineug/r-html';
-import {
-  asapScheduler,
-  type Observable,
-  observeOn,
-  throttle,
-  timer,
-} from 'rxjs';
 
 import { ColumnOption } from '@/constants/schema';
-import type { Hook, HookEffect } from '@/engine/hooks';
+import { effect, type Hook, type HookEffect, HookStore } from '@/engine/hooks';
 import {
   addRelationshipAction,
   changeRelationshipColumnsAction,
@@ -33,25 +27,27 @@ import { validateForeignKeys } from './keys';
  * inside the dispatch that triggered them — the store is still notifying its
  * observers at that point.
  */
-const deferred = (action$: Observable<AnyAction>) =>
-  action$.pipe(observeOn(asapScheduler));
+const deferred = (action$: Stream<AnyAction, never, never>) =>
+  action$.delay('microtask');
 
-const changeColumnNotNullHook: HookEffect = (action$, getState) =>
-  deferred(action$).subscribe(
-    ({ payload: { id } }: ReturnType<typeof changeColumnPrimaryKeyAction>) => {
-      const { collections } = getState();
-      const collection = query(collections).collection('tableColumnEntities');
-      const column = collection.selectById(id);
-      if (!column) return;
+const changeColumnNotNullHook: HookEffect = action$ =>
+  Stream.context(HookStore).flatMap(({ getState }) =>
+    deferred(action$).tap(
+      effect(({ payload }: ReturnType<typeof changeColumnPrimaryKeyAction>) => {
+        const { collections } = getState();
+        const collection = query(collections).collection('tableColumnEntities');
+        const column = collection.selectById(payload.id);
+        if (!column) return;
 
-      const isPrimaryKey = bHas(column.options, ColumnOption.primaryKey);
-      if (!isPrimaryKey) return;
+        const isPrimaryKey = bHas(column.options, ColumnOption.primaryKey);
+        if (!isPrimaryKey) return;
 
-      const isNotNull = bHas(column.options, ColumnOption.notNull);
-      if (isNotNull) return;
+        const isNotNull = bHas(column.options, ColumnOption.notNull);
+        if (isNotNull) return;
 
-      column.options = column.options | ColumnOption.notNull;
-    }
+        column.options = column.options | ColumnOption.notNull;
+      })
+    )
   );
 
 /**
@@ -59,15 +55,12 @@ const changeColumnNotNullHook: HookEffect = (action$, getState) =>
  * or cleared one relationship at a time lost a column another one still ended
  * on, and a headless peer writes its file one scheduler turn after a batch.
  */
-const validationForeignKeyHook: HookEffect = (action$, getState) =>
-  action$
-    .pipe(
-      throttle(() => timer(0, asapScheduler), {
-        leading: false,
-        trailing: true,
-      })
-    )
-    .subscribe(() => validateForeignKeys(getState()));
+const validationForeignKeyHook: HookEffect = action$ =>
+  Stream.context(HookStore).flatMap(({ getState }) =>
+    action$
+      .throttle('microtask', { leading: false, trailing: true })
+      .tap(effect(() => validateForeignKeys(getState())))
+  );
 
 /**
  * What can add or drop a relationship's end or the column or table under one.

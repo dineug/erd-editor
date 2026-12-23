@@ -1,3 +1,4 @@
+import { Exit } from '@dineug/fx';
 import { FC, html, render } from '@dineug/r-html';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
@@ -187,12 +188,15 @@ describe('appDestroy', () => {
     appDestroy(app);
 
     expect(app.store.state.doc.tableIds).toHaveLength(0);
-    expect(app.keydown$.isStopped).toBe(true);
-    expect(app.shortcut$.isStopped).toBe(true);
+    const ends = { keydown: vi.fn(), shortcut: vi.fn() };
+    app.keydown$.subscribe({ terminate: ends.keydown });
+    app.shortcut$.subscribe({ terminate: ends.shortcut });
+    expect(ends.keydown).toHaveBeenCalledExactlyOnceWith(Exit.success);
+    expect(ends.shortcut).toHaveBeenCalledExactlyOnceWith(Exit.success);
 
     const keydowns: KeyboardEvent[] = [];
     app.keydown$.subscribe(event => keydowns.push(event));
-    app.keydown$.next(new KeyboardEvent('keydown'));
+    app.keydown$.push(new KeyboardEvent('keydown'));
     expect(keydowns).toHaveLength(0);
 
     app.emitter.emit({ type: 'toggleSearch', payload: undefined } as any);

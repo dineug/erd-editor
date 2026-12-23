@@ -452,7 +452,7 @@ describe('GeneratorCodeContextMenu', () => {
     const onClose = vi.fn();
     await openMenu(onClose);
 
-    (mounted as Mounted).app.shortcut$.next({
+    (mounted as Mounted).app.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown'),
     });
@@ -464,7 +464,7 @@ describe('GeneratorCodeContextMenu', () => {
     const onClose = vi.fn();
     await openMenu(onClose);
 
-    (mounted as Mounted).app.shortcut$.next({
+    (mounted as Mounted).app.shortcut$.push({
       type: KeyBindingName.addTable,
       event: new KeyboardEvent('keydown'),
     });
@@ -485,7 +485,7 @@ describe('GeneratorCodeContextMenu', () => {
 
     expect(app.shortcut$.observed).toBe(false);
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown'),
     });

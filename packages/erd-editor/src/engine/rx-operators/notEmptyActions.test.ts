@@ -1,5 +1,5 @@
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { notEmptyActions } from '@/engine/rx-operators/notEmptyActions';
@@ -8,41 +8,53 @@ const action = (type: string): AnyAction => ({ type, payload: {} });
 
 describe('notEmptyActions', () => {
   it('passes arrays that contain at least one action', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
-    source$.pipe(notEmptyActions).subscribe(actions => emitted.push(actions));
+    source$
+      .through(notEmptyActions)
+      .subscribe(actions => emitted.push(actions));
 
     const one = [action('a')];
     const two = [action('a'), action('b')];
-    source$.next(one);
-    source$.next(two);
+    source$.push(one);
+    source$.push(two);
 
     expect(emitted).toEqual([one, two]);
   });
 
   it('drops empty arrays', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
-    source$.pipe(notEmptyActions).subscribe(actions => emitted.push(actions));
+    source$
+      .through(notEmptyActions)
+      .subscribe(actions => emitted.push(actions));
 
-    source$.next([]);
-    source$.next([]);
+    source$.push([]);
+    source$.push([]);
 
     expect(emitted).toEqual([]);
   });
 
   it('propagates errors and completion', () => {
-    const complete$ = new Subject<Array<AnyAction>>();
+    const complete$ = Subject.make<Array<AnyAction>>();
     const onComplete = vi.fn();
-    complete$.pipe(notEmptyActions).subscribe({ complete: onComplete });
-    complete$.complete();
-    expect(onComplete).toHaveBeenCalledTimes(1);
+    complete$.through(notEmptyActions).subscribe({ terminate: onComplete });
+    complete$.terminate(Exit.success);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(Exit.success);
 
-    const error$ = new Subject<Array<AnyAction>>();
-    const onError = vi.fn();
-    error$.pipe(notEmptyActions).subscribe({ error: onError });
+    const error$ = Subject.make<Array<AnyAction>>();
     const err = new Error('boom');
-    error$.error(err);
-    expect(onError).toHaveBeenCalledWith(err);
+    const onError = vi.fn();
+    error$
+      .tap(() => {
+        throw err;
+      })
+      .through(notEmptyActions)
+      .subscribe({ terminate: onError });
+
+    error$.push([]);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      Exit.fail(Exit.unknownError(err))
+    );
   });
 });

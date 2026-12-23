@@ -1,5 +1,5 @@
+import { Stream } from '@dineug/fx';
 import { FC, onMounted, watch } from '@dineug/r-html';
-import { debounceTime, filter, Observable } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { layoutOf } from '@/components/erd-editor/viewportLayout';
@@ -66,16 +66,16 @@ const ExplorerController: FC = (_props, ctx) => {
 
     addUnsubscribe(
       shortcut$
-        .pipe(filter(({ type }) => type === KeyBindingName.findReplace))
+        .filter(({ type }) => type === KeyBindingName.findReplace)
         .subscribe(handleShortcut),
       // The palette row's and the context menu's.
       emitter.on({ openFindReplace: showSearch }),
-      new Observable<void>(subscriber =>
+      Stream.fromCallback<void>(push =>
         store.subscribe(actions => {
-          noteBatch(store, actions) && subscriber.next();
+          noteBatch(store, actions) && push();
         })
       )
-        .pipe(debounceTime(EDIT_SEARCH_DELAY))
+        .debounce(EDIT_SEARCH_DELAY)
         .subscribe(() => searchIfStale(store)),
       // The batch that shows the panel again searches what was edited while it
       // stood aside, so it never shows a list the document has left behind.

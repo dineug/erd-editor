@@ -1,3 +1,4 @@
+import { Exit } from '@dineug/fx';
 import {
   afterEach,
   beforeEach,
@@ -37,7 +38,7 @@ describe('fromShadowDraggable', () => {
     const b = createElement('b');
     const prepare = vi.fn((el: HTMLElement) => ({ id: el.id }));
     const values: Array<{ id: string }> = [];
-    const subscription = fromShadowDraggable([a, b], prepare).subscribe(value =>
+    const dispose = fromShadowDraggable([a, b], prepare).subscribe(value =>
       values.push(value)
     );
 
@@ -45,7 +46,7 @@ describe('fromShadowDraggable', () => {
     vi.advanceTimersByTime(50);
     dragover(b);
     vi.advanceTimersByTime(50);
-    subscription.unsubscribe();
+    dispose();
 
     expect(values).toEqual([{ id: 'a' }, { id: 'b' }]);
     expect(prepare).toHaveBeenCalledTimes(2);
@@ -57,7 +58,7 @@ describe('fromShadowDraggable', () => {
     const a = createElement('a');
     const prepare = vi.fn((el: HTMLElement) => el.id);
     const values: string[] = [];
-    const subscription = fromShadowDraggable([a], prepare).subscribe(value =>
+    const dispose = fromShadowDraggable([a], prepare).subscribe(value =>
       values.push(value)
     );
 
@@ -69,7 +70,7 @@ describe('fromShadowDraggable', () => {
     expect(prepare).toHaveBeenCalledTimes(1);
     expect(values).toEqual(['a']);
 
-    subscription.unsubscribe();
+    dispose();
   });
 
   it('completes on dragend and ignores later dragover events', () => {
@@ -77,18 +78,18 @@ describe('fromShadowDraggable', () => {
     const b = createElement('b');
     const prepare = vi.fn((el: HTMLElement) => el.id);
     const values: string[] = [];
-    const complete = vi.fn();
-    const subscription = fromShadowDraggable([a, b], prepare).subscribe({
-      next: value => values.push(value),
-      complete,
-    });
+    const terminate = vi.fn();
+    const closed = vi.fn();
+    fromShadowDraggable([a, b], prepare)
+      .finalize(closed)
+      .subscribe({ next: value => values.push(value), terminate });
 
     dragover(b);
     vi.advanceTimersByTime(50);
     dragend(a);
 
-    expect(complete).toHaveBeenCalledOnce();
-    expect(subscription.closed).toBe(true);
+    expect(terminate).toHaveBeenCalledExactlyOnceWith(Exit.success);
+    expect(closed).toHaveBeenCalledOnce();
 
     vi.advanceTimersByTime(1000);
     dragover(b);
@@ -101,11 +102,11 @@ describe('fromShadowDraggable', () => {
   it('completes immediately when there is no element', () => {
     const prepare = vi.fn((el: HTMLElement) => el.id);
     const next = vi.fn();
-    const complete = vi.fn();
-    fromShadowDraggable([], prepare).subscribe({ next, complete });
+    const terminate = vi.fn();
+    fromShadowDraggable([], prepare).subscribe({ next, terminate });
 
     expect(next).not.toHaveBeenCalled();
     expect(prepare).not.toHaveBeenCalled();
-    expect(complete).toHaveBeenCalledOnce();
+    expect(terminate).toHaveBeenCalledExactlyOnceWith(Exit.success);
   });
 });

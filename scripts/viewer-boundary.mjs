@@ -14,6 +14,7 @@ export const viewerBoundary = JSON.parse(
  */
 export const INLINED_LIBRARIES = [
   'erd-editor-schema',
+  'fx',
   'grid',
   'r-html',
   'r-html-konva',

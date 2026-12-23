@@ -1,10 +1,10 @@
 import { FC } from '@dineug/r-html';
-import type { Subscription } from 'rxjs';
 
 import { AppContext } from '@/components/appContext';
 import { useI18n } from '@/components/localeContext';
 import Button from '@/components/primitives/button/Button';
 import Toast from '@/components/primitives/toast/Toast';
+import type { Unsubscribe } from '@/internal-types';
 import {
   createElkLayout,
   type ElkLayoutPoint,
@@ -73,7 +73,7 @@ export function layoutByElk(
   return new Promise(resolve => {
     const [close, onClose] = closePromise();
     let settled = false;
-    let subscription: Subscription | null = null;
+    let stopListening: Unsubscribe | null = null;
 
     // The toast is taken down before the answer is handed over, so a failure
     // the caller reports does not read as two messages at once.
@@ -81,7 +81,7 @@ export function layoutByElk(
       if (settled) return;
 
       settled = true;
-      subscription?.unsubscribe();
+      stopListening?.();
       signal?.removeEventListener('abort', cancel);
       onClose();
       resolve(answer);
@@ -96,7 +96,7 @@ export function layoutByElk(
     const openToast = () => {
       if (settled) return;
 
-      subscription = shortcut$.subscribe(({ type }) => {
+      stopListening = shortcut$.subscribe(({ type }) => {
         type === KeyBindingName.stop && cancel();
       });
       emitter.emit(

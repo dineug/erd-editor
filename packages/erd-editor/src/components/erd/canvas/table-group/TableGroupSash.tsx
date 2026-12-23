@@ -24,6 +24,7 @@ import {
   isMultiTouch,
 } from '@/utils/domEvent';
 import { drag$ } from '@/utils/globalEventObservable';
+import { joinDispose } from '@/utils/subscription';
 import {
   getTableGroupMemberIds,
   getTableGroupMemberMemoIds,
@@ -197,22 +198,22 @@ const TableGroupSash: FC<TableGroupSashProps> = (props, ctx) => {
     // The pointer outruns the thin hit area and the clamp stops the edge
     // under it, so the stage's own hover would hand the cursor away mid drag.
     const release = holdSceneCursor(event, CURSORS[position]);
-    const gesture = drag$.subscribe(({ event, x, y }) => {
-      event.type === 'mousemove' && event.preventDefault();
-      rect = resizeTableGroupRect(
-        start,
-        members,
-        position,
-        (x - origin.x) / zoomLevel,
-        (y - origin.y) / zoomLevel
-      );
-      props.onDraft(rect);
-    });
-    gesture.add(release);
-    gesture.add(commit);
+    const endDrag = drag$
+      .finalize(joinDispose(release, commit))
+      .subscribe(({ event, x, y }) => {
+        event.type === 'mousemove' && event.preventDefault();
+        rect = resizeTableGroupRect(
+          start,
+          members,
+          position,
+          (x - origin.x) / zoomLevel,
+          (y - origin.y) / zoomLevel
+        );
+        props.onDraft(rect);
+      });
     abandon = () => {
       kept = false;
-      gesture.unsubscribe();
+      endDrag();
     };
   };
 

@@ -262,7 +262,7 @@ describe('SchemaSQLContextMenu', () => {
     const app = createTestAppContext();
     await open(onClose, app);
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown', { key: 'Escape' }),
     });
@@ -275,7 +275,7 @@ describe('SchemaSQLContextMenu', () => {
     const app = createTestAppContext();
     await open(onClose, app);
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.addTable,
       event: new KeyboardEvent('keydown', { key: 'n' }),
     });
@@ -294,7 +294,7 @@ describe('SchemaSQLContextMenu', () => {
       (mounted as Mounted).container.querySelector('.context-menu-content')
     ).toBeNull();
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown', { key: 'Escape' }),
     });
@@ -310,7 +310,7 @@ describe('SchemaSQLContextMenu', () => {
     (mounted as Mounted).unmount();
     mounted = null;
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown', { key: 'Escape' }),
     });

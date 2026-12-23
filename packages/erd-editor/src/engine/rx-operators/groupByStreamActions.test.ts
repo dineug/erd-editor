@@ -1,5 +1,5 @@
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { map, Subject } from 'rxjs';
 import {
   afterEach,
   beforeEach,
@@ -30,26 +30,26 @@ describe('groupByStreamActions', () => {
   });
 
   it('forwards non-stream actions immediately as one batch', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(groupByStreamActions([STREAM_A]))
+      .through(groupByStreamActions([STREAM_A]))
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([action(PLAIN, 1), action('plain.b', 2)]);
+    source$.push([action(PLAIN, 1), action('plain.b', 2)]);
 
     expect(emitted).toEqual([[action(PLAIN, 1), action('plain.b', 2)]]);
   });
 
   it('buffers stream actions until the closing notifier fires', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(groupByStreamActions([STREAM_A]))
+      .through(groupByStreamActions([STREAM_A]))
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([action(STREAM_A, 1)]);
-    source$.next([action(STREAM_A, 2)]);
+    source$.push([action(STREAM_A, 1)]);
+    source$.push([action(STREAM_A, 2)]);
     expect(emitted).toEqual([]);
 
     vi.advanceTimersByTime(199);
@@ -60,13 +60,13 @@ describe('groupByStreamActions', () => {
   });
 
   it('splits a mixed batch: plain actions now, stream actions debounced', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(groupByStreamActions([STREAM_A]))
+      .through(groupByStreamActions([STREAM_A]))
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([action(STREAM_A, 1), action(PLAIN, 2)]);
+    source$.push([action(STREAM_A, 1), action(PLAIN, 2)]);
 
     expect(emitted).toEqual([[action(PLAIN, 2)]]);
 
@@ -76,13 +76,13 @@ describe('groupByStreamActions', () => {
   });
 
   it('keeps distinct stream types in separate buffers', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(groupByStreamActions([STREAM_A, STREAM_B]))
+      .through(groupByStreamActions([STREAM_A, STREAM_B]))
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([
+    source$.push([
       action(STREAM_A, 1),
       action(STREAM_B, 2),
       action(STREAM_A, 3),
@@ -97,10 +97,10 @@ describe('groupByStreamActions', () => {
   });
 
   it('merges regrouped types into a single buffered group', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(
+      .through(
         groupByStreamActions(
           [STREAM_A, STREAM_B],
           [['@@move', [STREAM_A, STREAM_B]]]
@@ -108,8 +108,8 @@ describe('groupByStreamActions', () => {
       )
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([action(STREAM_A, 1), action(STREAM_B, 2)]);
-    source$.next([action(STREAM_A, 3)]);
+    source$.push([action(STREAM_A, 1), action(STREAM_B, 2)]);
+    source$.push([action(STREAM_A, 3)]);
 
     vi.advanceTimersByTime(200);
 
@@ -119,13 +119,13 @@ describe('groupByStreamActions', () => {
   });
 
   it('regroups types that are not part of streamActionTypes as well', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(groupByStreamActions([STREAM_A], [['@@move', [PLAIN]]]))
+      .through(groupByStreamActions([STREAM_A], [['@@move', [PLAIN]]]))
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([action(PLAIN, 1)]);
+    source$.push([action(PLAIN, 1)]);
     expect(emitted).toEqual([]);
 
     vi.advanceTimersByTime(200);
@@ -134,15 +134,15 @@ describe('groupByStreamActions', () => {
 
   it('brings an action carrying the regroup tag into the group, whatever its type', () => {
     const DRAG = 8;
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(groupByStreamActions([STREAM_A], [['@@move', [STREAM_A], DRAG]]))
+      .through(groupByStreamActions([STREAM_A], [['@@move', [STREAM_A], DRAG]]))
       .subscribe(actions => emitted.push(actions));
 
     const drop = { ...action(PLAIN, 2), tags: DRAG | 1 };
-    source$.next([action(STREAM_A, 1)]);
-    source$.next([drop, { ...action('plain.b', 3), tags: 1 }]);
+    source$.push([action(STREAM_A, 1)]);
+    source$.push([drop, { ...action('plain.b', 3), tags: 1 }]);
 
     expect(emitted).toEqual([[{ ...action('plain.b', 3), tags: 1 }]]);
 
@@ -154,63 +154,66 @@ describe('groupByStreamActions', () => {
   });
 
   it('honours a custom buffer closing notifier operator', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(
-        groupByStreamActions(
-          [STREAM_A],
-          [],
-          map(actions => actions)
+      .through(
+        groupByStreamActions([STREAM_A], [], self =>
+          self.map(actions => actions)
         )
       )
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([action(STREAM_A, 1)]);
-    source$.next([action(STREAM_A, 2)]);
+    source$.push([action(STREAM_A, 1)]);
+    source$.push([action(STREAM_A, 2)]);
 
     expect(emitted).toEqual([[action(STREAM_A, 1)], [action(STREAM_A, 2)]]);
   });
 
   it('never emits an empty batch', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(groupByStreamActions([STREAM_A]))
+      .through(groupByStreamActions([STREAM_A]))
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([]);
+    source$.push([]);
     vi.advanceTimersByTime(500);
 
     expect(emitted).toEqual([]);
   });
 
   it('propagates errors from the source', () => {
-    const source$ = new Subject<Array<AnyAction>>();
-    const onError = vi.fn();
-    source$.pipe(groupByStreamActions([STREAM_A])).subscribe({
-      error: onError,
-    });
-
+    const source$ = Subject.make<Array<AnyAction>>();
     const err = new Error('boom');
-    source$.error(err);
+    const onError = vi.fn();
+    source$
+      .tap(() => {
+        throw err;
+      })
+      .through(groupByStreamActions([STREAM_A]))
+      .subscribe({ terminate: onError });
 
-    expect(onError).toHaveBeenCalledWith(err);
+    source$.push([]);
+
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      Exit.fail(Exit.unknownError(err))
+    );
   });
 
   it('flushes pending stream buffers on completion', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     const onComplete = vi.fn();
-    source$.pipe(groupByStreamActions([STREAM_A])).subscribe({
+    source$.through(groupByStreamActions([STREAM_A])).subscribe({
       next: actions => emitted.push(actions),
-      complete: onComplete,
+      terminate: onComplete,
     });
 
-    source$.next([action(STREAM_A, 1)]);
-    source$.complete();
+    source$.push([action(STREAM_A, 1)]);
+    source$.terminate(Exit.success);
 
     expect(emitted).toEqual([[action(STREAM_A, 1)]]);
-    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(Exit.success);
   });
 });

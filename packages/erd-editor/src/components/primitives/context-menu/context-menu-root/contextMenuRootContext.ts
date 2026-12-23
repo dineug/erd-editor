@@ -1,3 +1,4 @@
+import { Subject } from '@dineug/fx';
 import {
   createContext,
   nextTick,
@@ -5,7 +6,6 @@ import {
   useContext,
   useProvider,
 } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 
 import { Ctx } from '@/internal-types';
 
@@ -13,17 +13,14 @@ export type ContextMenuRootContext = {
   show: boolean;
   x: number;
   y: number;
-  change$: Subject<{
-    parentId: string;
-    id: string;
-  }>;
+  change$: Subject<{ parentId: string; id: string }, never>;
 };
 
 export const contextMenuRootContext = createContext<ContextMenuRootContext>({
   show: false,
   x: 0,
   y: 0,
-  change$: new Subject(),
+  change$: Subject.make(),
 });
 
 export const useContextMenuRootContext = (ctx: Ctx) =>
@@ -34,7 +31,7 @@ export function useContextMenuRootProvider(ctx: Ctx) {
     show: false,
     x: 0,
     y: 0,
-    change$: new Subject(),
+    change$: Subject.make(),
   });
 
   const provider = useProvider(ctx, contextMenuRootContext, state);

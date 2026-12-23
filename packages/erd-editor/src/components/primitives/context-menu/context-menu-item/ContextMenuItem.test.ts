@@ -1,3 +1,4 @@
+import { Subject } from '@dineug/fx';
 import {
   DOMTemplateLiterals,
   FC,
@@ -5,7 +6,6 @@ import {
   observable,
   useProvider,
 } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import {
@@ -226,12 +226,12 @@ describe('ContextMenuItem', () => {
     );
 
     const spy = vi.fn();
-    const subscription = getApi().state.change$.subscribe(spy);
+    const dispose = getApi().state.change$.subscribe(spy);
 
     const [item] = itemsOf(mounted);
     mouseenter(item);
     await flush();
-    subscription.unsubscribe();
+    dispose();
 
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith({
@@ -252,11 +252,11 @@ describe('ContextMenuItem', () => {
     );
 
     const spy = vi.fn();
-    const subscription = getApi().state.change$.subscribe(spy);
+    const dispose = getApi().state.change$.subscribe(spy);
 
     mouseenter(itemsOf(mounted)[0]);
     await flush();
-    subscription.unsubscribe();
+    dispose();
 
     expect(spy).not.toHaveBeenCalled();
     expect(contentsOf(mounted)).toHaveLength(1);
@@ -345,17 +345,14 @@ describe('ContextMenuItem', () => {
     await flush();
     expect(parent.classList.contains('selected')).toBe(true);
 
-    getApi().state.change$.next({ parentId: 'root', id: parent.dataset.id! });
+    getApi().state.change$.push({ parentId: 'root', id: parent.dataset.id! });
     await flush();
 
     expect(parent.classList.contains('selected')).toBe(false);
   });
 
   it('unsubscribes from change$ when the item is removed from the tree', async () => {
-    // A plain rather than observable context value, so rxjs bookkeeping such as
-    // observed stays readable: through the observable proxy the Subject comes
-    // back proxied and its observed flag stops tracking removals.
-    const change$ = new Subject<{ parentId: string; id: string }>();
+    const change$ = Subject.make<{ parentId: string; id: string }>();
     const toggle = observable({ visible: true });
 
     const Host: FC<HostProps> = (props, ctx) => {
@@ -392,7 +389,7 @@ describe('ContextMenuItem', () => {
   });
 
   it('tolerates change$ traffic while the row is detached from a content parent', async () => {
-    const change$ = new Subject<{ parentId: string; id: string }>();
+    const change$ = Subject.make<{ parentId: string; id: string }>();
 
     const Host: FC<HostProps> = (props, ctx) => {
       useProvider(ctx, contextMenuRootContext, {
@@ -416,7 +413,7 @@ describe('ContextMenuItem', () => {
 
     const [item] = itemsOf(mounted);
     expect(() =>
-      change$.next({ parentId: 'somewhere-else', id: 'other' })
+      change$.push({ parentId: 'somewhere-else', id: 'other' })
     ).not.toThrow();
     await flush();
 

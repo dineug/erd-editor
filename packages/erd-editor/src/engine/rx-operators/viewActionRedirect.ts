@@ -1,10 +1,11 @@
+import type { Stream } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
 import { isNil } from 'es-toolkit';
-import { Observable } from 'rxjs';
 
 import { ActionType as EditorActionType } from '@/engine/modules/editor/actions';
 import { SceneView } from '@/engine/modules/editor/state';
 import { ActionType as SettingsActionType } from '@/engine/modules/settings/actions';
+import { safely } from '@/engine/rx-operators/safely';
 import { Tag } from '@/engine/tag';
 import { bHas } from '@/utils/bit';
 
@@ -31,14 +32,8 @@ const redirect = (action: AnyAction): AnyAction => {
  * twice per emission and must map the same input to the same output untouched.
  */
 export const viewActionRedirect = (getActiveView: () => SceneView | null) => {
-  return (source$: Observable<Array<AnyAction>>) =>
-    new Observable<Array<AnyAction>>(subscriber =>
-      source$.subscribe({
-        next: actions => {
-          subscriber.next(getActiveView() ? actions.map(redirect) : actions);
-        },
-        error: err => subscriber.error(err),
-        complete: () => subscriber.complete(),
-      })
+  return (self: Stream<Array<AnyAction>, never, never>) =>
+    self.map(
+      safely(actions => (getActiveView() ? actions.map(redirect) : actions))
     );
 };

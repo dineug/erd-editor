@@ -1,7 +1,8 @@
+import type { Stream } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Observable } from 'rxjs';
 
 import { notEmptyActions } from '@/engine/rx-operators/notEmptyActions';
+import { safely } from '@/engine/rx-operators/safely';
 import { arrayHas } from '@/utils/arrayHas';
 
 export const actionsFilter = (
@@ -9,13 +10,8 @@ export const actionsFilter = (
 ) => {
   const has = arrayHas(actionTypes);
 
-  return (source$: Observable<Array<AnyAction>>) =>
-    new Observable<Array<AnyAction>>(subscriber =>
-      source$.subscribe({
-        next: actions =>
-          subscriber.next(actions.filter(action => has(action.type))),
-        error: err => subscriber.error(err),
-        complete: () => subscriber.complete(),
-      })
-    ).pipe(notEmptyActions);
+  return (self: Stream<Array<AnyAction>, never, never>) =>
+    self
+      .map(safely(actions => actions.filter(action => has(action.type))))
+      .through(notEmptyActions);
 };

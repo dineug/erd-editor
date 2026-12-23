@@ -1,4 +1,5 @@
 import { type LWW, setSettingLock } from '@dineug/erd-editor-schema';
+import { setUnhandledErrorHook } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
 import {
   afterEach,
@@ -171,6 +172,26 @@ describe('createSharedStore', () => {
     expect(typeof shared.connection).toBe('function');
     expect(typeof shared.disconnect).toBe('function');
     expect(typeof shared.subscribe).toBe('function');
+  });
+
+  it('reports a callback that throws and still sends it the next batches', async () => {
+    const errors: unknown[] = [];
+    const restore = setUnhandledErrorHook(error => errors.push(error));
+    const failure = new Error('host');
+    const { store, shared } = make();
+    const got: string[] = [];
+    shared.subscribe(actions => {
+      const tables = actions.filter(({ type }) => type === addTableAction.type);
+      got.push(...tables.map(({ payload }) => payload.id));
+      if (tables.some(({ payload }) => payload.id === 't1')) throw failure;
+    });
+
+    ['t1', 't2', 't3'].forEach(id => store.dispatchSync(addTable(id)));
+    await Promise.resolve();
+    restore();
+
+    expect(got).toEqual(['t1', 't2', 't3']);
+    expect(errors).toEqual([failure]);
   });
 
   it('requests the remote LWW register on the first subscribe only', () => {
@@ -1276,7 +1297,7 @@ describe('createSharedStore registers, clock and reseed', () => {
         expect(reader.store.history.size).toBeGreaterThan(0);
         const versionBefore = reader.shared.getVersion();
         let changes = 0;
-        const changed = reader.store.change$.subscribe(() => changes++);
+        const unsubscribe = reader.store.change$.subscribe(() => changes++);
         reader.reset();
         const snapshot = snapshotOf(peer);
 
@@ -1286,7 +1307,7 @@ describe('createSharedStore registers, clock and reseed', () => {
           keepScreen: true,
         });
         vi.advanceTimersByTime(400);
-        changed.unsubscribe();
+        unsubscribe();
 
         expect(screenOf(reader)).toEqual({ ...SCREEN, canvasType });
         expect(reader.store.state.editor.lastCanvasType).toBe(lastCanvasType);

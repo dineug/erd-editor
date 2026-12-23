@@ -549,7 +549,7 @@ describe('FloatingToolbar', () => {
     );
     await flush();
     expect(nameViewMenu()).not.toBeNull();
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown'),
     });

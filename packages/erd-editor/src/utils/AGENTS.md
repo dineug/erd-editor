@@ -14,6 +14,7 @@
 | `file/importSchema.ts` | `importSchemaPlaced` (a placed replace), `appendSchemaPlaced` (Import and Add), `placeAndLand`, `landAppend` |
 | `table-clipboard/copy.ts` | What a copy writes: the payload and the HTML table beside `text/plain` (`tableCopyToHtml`, `entitiesToHtmlTable`, `rowsToHtmlTable`) |
 | `table-clipboard/payload.ts` | `CLIPBOARD_VERSION`, `PayloadKind` and the payload types |
+| `subscription.ts` | `onComplete` (a stream's `terminate` handler that runs on success alone and still reports a failure) and `joinDispose` (several dispose functions as one) |
 
 ## Subdirectories
 

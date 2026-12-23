@@ -1,5 +1,5 @@
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { SceneView, ViewKind } from '@/engine/modules/editor/state';
@@ -21,10 +21,10 @@ const REDIRECTED: ReadonlyArray<[string, string]> = [
 ];
 
 function pipe(getActiveView: () => SceneView | null) {
-  const source$ = new Subject<Array<AnyAction>>();
+  const source$ = Subject.make<Array<AnyAction>>();
   const emitted: Array<Array<AnyAction>> = [];
   source$
-    .pipe(viewActionRedirect(getActiveView))
+    .through(viewActionRedirect(getActiveView))
     .subscribe(actions => emitted.push(actions));
   return { source$, emitted };
 }
@@ -36,7 +36,7 @@ describe('viewActionRedirect', () => {
     const { source$, emitted } = pipe(() => null);
     const batch = REDIRECTED.map(([type]) => action(type));
 
-    source$.next(batch);
+    source$.push(batch);
 
     expect(emitted).toEqual([batch]);
     expect(emitted[0]).toBe(batch);
@@ -50,7 +50,7 @@ describe('viewActionRedirect', () => {
       const payload = { originX: 1, originY: 2, value: 3, movementX: 4 };
       const original = action(from, payload, { version: 7, meta: { a: 1 } });
 
-      source$.next([original]);
+      source$.push([original]);
 
       expect(emitted).toEqual([
         [{ type: to, payload, version: 7, meta: { a: 1 } }],
@@ -70,7 +70,7 @@ describe('viewActionRedirect', () => {
       action('editor.loadJson'),
     ];
 
-    source$.next(others);
+    source$.push(others);
 
     expect(emitted).toHaveLength(1);
     others.forEach((original, index) => {
@@ -97,7 +97,7 @@ describe('viewActionRedirect', () => {
       }
     );
 
-    source$.next([following, shared, both, changeOnly]);
+    source$.push([following, shared, both, changeOnly]);
 
     expect(emitted[0][0]).toBe(following);
     expect(emitted[0][1]).toBe(shared);
@@ -121,8 +121,8 @@ describe('viewActionRedirect', () => {
     ];
     const snapshot = structuredClone(batch);
 
-    source$.next(batch);
-    source$.next(batch);
+    source$.push(batch);
+    source$.push(batch);
 
     expect(emitted).toHaveLength(2);
     expect(emitted[0]).toEqual(emitted[1]);
@@ -131,15 +131,15 @@ describe('viewActionRedirect', () => {
   });
 
   it('runs once per subscriber over a cold chain and both see the same result', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const getActiveView = vi.fn(openView);
-    const redirected$ = source$.pipe(viewActionRedirect(getActiveView));
+    const redirected$ = source$.through(viewActionRedirect(getActiveView));
     const first: Array<Array<AnyAction>> = [];
     const second: Array<Array<AnyAction>> = [];
     redirected$.subscribe(actions => first.push(actions));
     redirected$.subscribe(actions => second.push(actions));
 
-    source$.next([action('settings.scrollTo', { originX: 1, originY: 2 })]);
+    source$.push([action('settings.scrollTo', { originX: 1, originY: 2 })]);
 
     expect(getActiveView).toHaveBeenCalledTimes(2);
     expect(first).toEqual(second);
@@ -150,11 +150,11 @@ describe('viewActionRedirect', () => {
     let view: SceneView | null = null;
     const { source$, emitted } = pipe(() => view);
 
-    source$.next([action('settings.scrollTo')]);
+    source$.push([action('settings.scrollTo')]);
     view = openView();
-    source$.next([action('settings.scrollTo')]);
+    source$.push([action('settings.scrollTo')]);
     view = null;
-    source$.next([action('settings.scrollTo')]);
+    source$.push([action('settings.scrollTo')]);
 
     expect(emitted.map(([{ type }]) => type)).toEqual([
       'settings.scrollTo',
@@ -164,19 +164,27 @@ describe('viewActionRedirect', () => {
   });
 
   it('propagates errors and completion', () => {
-    const error$ = new Subject<Array<AnyAction>>();
-    const onError = vi.fn();
-    error$.pipe(viewActionRedirect(openView)).subscribe({ error: onError });
+    const error$ = Subject.make<Array<AnyAction>>();
     const err = new Error('boom');
-    error$.error(err);
-    expect(onError).toHaveBeenCalledWith(err);
+    const onError = vi.fn();
+    error$
+      .tap(() => {
+        throw err;
+      })
+      .through(viewActionRedirect(openView))
+      .subscribe({ terminate: onError });
 
-    const complete$ = new Subject<Array<AnyAction>>();
+    error$.push([]);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      Exit.fail(Exit.unknownError(err))
+    );
+
+    const complete$ = Subject.make<Array<AnyAction>>();
     const onComplete = vi.fn();
     complete$
-      .pipe(viewActionRedirect(openView))
-      .subscribe({ complete: onComplete });
-    complete$.complete();
-    expect(onComplete).toHaveBeenCalledTimes(1);
+      .through(viewActionRedirect(openView))
+      .subscribe({ terminate: onComplete });
+    complete$.terminate(Exit.success);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(Exit.success);
   });
 });

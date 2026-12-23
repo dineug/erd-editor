@@ -1,3 +1,4 @@
+import { Stream } from '@dineug/fx';
 import {
   createRef,
   FC,
@@ -6,7 +7,6 @@ import {
   onUpdated,
   ref,
 } from '@dineug/r-html';
-import { fromEvent } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import {
@@ -265,7 +265,7 @@ const VisualizationToolbar: FC<VisualizationToolbarProps> = (props, ctx) => {
     // the pan stops it before it bubbles up to the root this listens on.
     addUnsubscribe(
       app.value.shortcut$.subscribe(handleShortcut),
-      fromEvent(root, 'mousedown').subscribe(handlePress),
+      Stream.fromEvent<MouseEvent>(root, 'mousedown').subscribe(handlePress),
       middlePanPress$(root).subscribe(handlePress)
     );
   });

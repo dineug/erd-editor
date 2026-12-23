@@ -166,7 +166,7 @@ describe('useViewShortcut', () => {
     mounted!.unmount();
     mounted = null;
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.zoomIn,
       event: new KeyboardEvent('keydown'),
     });

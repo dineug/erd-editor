@@ -1,3 +1,4 @@
+import { Stream } from '@dineug/fx';
 import {
   cache,
   createCustomElement,
@@ -10,7 +11,6 @@ import {
   useProvider,
   watch,
 } from '@dineug/r-html';
-import { fromEvent, throttleTime } from 'rxjs';
 
 import { appContext, createAppContext } from '@/components/appContext';
 import type { CustomElementClass } from '@/components/customElementClass';
@@ -263,7 +263,7 @@ const ErdEditor: FC<ErdEditorProps, ErdEditorElement> = (props, ctx) => {
   };
 
   const handleKeydown = (event: KeyboardEvent) => {
-    keydown$.next(event);
+    keydown$.push(event);
   };
 
   let currentFocus = false;
@@ -314,10 +314,10 @@ const ErdEditor: FC<ErdEditorProps, ErdEditorElement> = (props, ctx) => {
       // The trailing edge is the load-bearing one: the last event of a burst is
       // the one describing the focus the element is left holding, and dropping
       // it parks the keyboard outside with the focus ring still painted.
-      fromEvent(ctx, focusEvent.type)
-        .pipe(throttleTime(50, undefined, { leading: true, trailing: true }))
+      Stream.fromEvent(ctx, focusEvent.type)
+        .throttle(50, { leading: true, trailing: true })
         .subscribe(checkAndFocus),
-      fromEvent(ctx, forceFocusEvent.type).subscribe(ctx.focus),
+      Stream.fromEvent(ctx, forceFocusEvent.type).subscribe(ctx.focus),
       // A middle press on the scene reaches this root as a main press does,
       // though the pan stops it below and hands it on only as the forward.
       middlePanPress$($root).subscribe(handlePress)

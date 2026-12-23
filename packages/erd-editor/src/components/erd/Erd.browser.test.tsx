@@ -824,7 +824,7 @@ describe('Erd - what an editor lets go of once it turns readonly', () => {
     expect(store.state.editor.handTool).toBe(false);
     expect(rootOf(mounted).style.cursor).toBe('');
 
-    shortcut$.next({
+    shortcut$.push({
       type: KeyBindingName.handTool,
       event: new KeyboardEvent('keydown'),
     });
@@ -1236,7 +1236,7 @@ const ReaderShell: FC<{ readonly: boolean }> = (props, ctx) => {
   useElementTurns(app.value);
 
   const handleKeydown = (event: KeyboardEvent) => {
-    app.value.keydown$.next(event);
+    app.value.keydown$.push(event);
   };
 
   return () => (

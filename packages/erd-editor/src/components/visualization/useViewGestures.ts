@@ -145,7 +145,7 @@ export function useViewGestures(
     // turns into is what eats the mouseup this ends on.
     const restoreSelection = suppressSelection(editorRootOf(root.value));
 
-    drag$.subscribe({ next: handleMove }).add(restoreSelection);
+    drag$.finalize(restoreSelection).subscribe(handleMove);
   };
 
   return { handleWheel, handleMousedown };

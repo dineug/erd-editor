@@ -1,5 +1,5 @@
+import { Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import { describe, expect, it } from 'vite-plus/test';
 
 import * as rxOperators from '@/engine/rx-operators';
@@ -29,14 +29,15 @@ describe('rx-operators barrel', () => {
   });
 
   it('exposes operators that work when composed from the barrel', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     source$
-      .pipe(rxOperators.actionsFilter(['keep']), rxOperators.notEmptyActions)
+      .through(rxOperators.actionsFilter(['keep']))
+      .through(rxOperators.notEmptyActions)
       .subscribe(actions => emitted.push(actions));
 
-    source$.next([{ type: 'drop', payload: {} }]);
-    source$.next([
+    source$.push([{ type: 'drop', payload: {} }]);
+    source$.push([
       { type: 'keep', payload: {} },
       { type: 'drop', payload: {} },
     ]);

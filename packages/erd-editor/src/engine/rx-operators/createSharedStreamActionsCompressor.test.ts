@@ -1,5 +1,5 @@
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import {
   afterEach,
   beforeEach,
@@ -81,10 +81,10 @@ function createHarness(operator?: StreamBufferOperator) {
       1
     ),
   ]);
-  const source$ = new Subject<Array<AnyAction>>();
+  const source$ = Subject.make<Array<AnyAction>>();
   const emitted: Array<Array<AnyAction>> = [];
   source$
-    .pipe(createSharedStreamActionsCompressor(operator, () => store.state))
+    .through(createSharedStreamActionsCompressor(operator, () => store.state))
     .subscribe(actions => emitted.push(actions));
 
   return {
@@ -93,7 +93,7 @@ function createHarness(operator?: StreamBufferOperator) {
     emitted,
     reduce: (...actions: AnyAction[]) => {
       store.dispatchSync(actions);
-      source$.next(actions);
+      source$.push(actions);
     },
   };
 }
@@ -117,7 +117,7 @@ describe('createSharedStreamActionsCompressor', () => {
       ui: { x: 0, y: 0, zIndex: 1 },
     });
 
-    source$.next([add]);
+    source$.push([add]);
 
     expect(emitted).toEqual([[add]]);
   });
@@ -125,11 +125,11 @@ describe('createSharedStreamActionsCompressor', () => {
   it('compresses a throttled window of shared mouse trackers down to the last one', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([sharedMouseTrackerAction({ x: 1, y: 1 })]);
+    source$.push([sharedMouseTrackerAction({ x: 1, y: 1 })]);
     expect(emitted).toEqual([[sharedMouseTrackerAction({ x: 1, y: 1 })]]);
 
-    source$.next([sharedMouseTrackerAction({ x: 2, y: 2 })]);
-    source$.next([sharedMouseTrackerAction({ x: 3, y: 3 })]);
+    source$.push([sharedMouseTrackerAction({ x: 2, y: 2 })]);
+    source$.push([sharedMouseTrackerAction({ x: 3, y: 3 })]);
     expect(emitted).toHaveLength(1);
 
     vi.advanceTimersByTime(100);
@@ -143,9 +143,9 @@ describe('createSharedStreamActionsCompressor', () => {
   it('delivers the last action of a burst instead of stranding it in the buffer', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([sharedMouseTrackerAction({ x: 1, y: 1 })]);
-    source$.next([sharedMouseTrackerAction({ x: 2, y: 2 })]);
-    source$.next([sharedMouseTrackerAction({ x: 3, y: 3 })]);
+    source$.push([sharedMouseTrackerAction({ x: 1, y: 1 })]);
+    source$.push([sharedMouseTrackerAction({ x: 2, y: 2 })]);
+    source$.push([sharedMouseTrackerAction({ x: 3, y: 3 })]);
 
     vi.advanceTimersByTime(1000);
 
@@ -163,8 +163,8 @@ describe('createSharedStreamActionsCompressor', () => {
     });
     const clear = sharedFocusTrackerAction({ focus: null });
 
-    source$.next([move]);
-    source$.next([clear]);
+    source$.push([move]);
+    source$.push([clear]);
 
     vi.advanceTimersByTime(1000);
 
@@ -178,8 +178,8 @@ describe('createSharedStreamActionsCompressor', () => {
     });
     const clear = sharedDragSelectTrackerAction({ rect: null });
 
-    source$.next([drag]);
-    source$.next([clear]);
+    source$.push([drag]);
+    source$.push([clear]);
 
     vi.advanceTimersByTime(1000);
 
@@ -209,7 +209,7 @@ describe('createSharedStreamActionsCompressor', () => {
       rect: { x: 0, y: 0, w: 20, h: 20 },
     });
 
-    source$.next([
+    source$.push([
       sharedMouseTrackerAction({ x: 1, y: 1 }),
       focus1,
       selection1,
@@ -231,16 +231,23 @@ describe('createSharedStreamActionsCompressor', () => {
   });
 
   it('propagates errors from the source', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
+    const err = new Error('boom');
     const onError = vi.fn();
     source$
-      .pipe(createSharedStreamActionsCompressor(undefined, () => ({}) as never))
-      .subscribe({ error: onError });
+      .tap(() => {
+        throw err;
+      })
+      .through(
+        createSharedStreamActionsCompressor(undefined, () => ({}) as never)
+      )
+      .subscribe({ terminate: onError });
 
-    const err = new Error('boom');
-    source$.error(err);
+    source$.push([]);
 
-    expect(onError).toHaveBeenCalledWith(err);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      Exit.fail(Exit.unknownError(err))
+    );
   });
 });
 
@@ -256,13 +263,13 @@ describe('createSharedStreamActionsCompressor versions', () => {
   it('sends the redo action the stream handler builds, which carries no version', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([
+    source$.push([
       {
         ...changeTableColorAction({ id: 't1', color: '#f00', prevColor: '' }),
         version: 5,
       },
     ]);
-    source$.next([
+    source$.push([
       {
         ...changeTableColorAction({
           id: 't1',
@@ -287,7 +294,7 @@ describe('createSharedStreamActionsCompressor versions', () => {
       version: 7,
     };
 
-    source$.next([versioned]);
+    source$.push([versioned]);
     vi.advanceTimersByTime(200);
 
     expect(emitted).toEqual([[versioned]]);
@@ -375,8 +382,8 @@ describe('createSharedStreamActionsCompressor absolute moves', () => {
   it('takes the highest version of the steps, though a later one came in lower', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([at(step(['t1'], 30), 7)]);
-    source$.next([at(step(['t1'], 30), 3)]);
+    source$.push([at(step(['t1'], 30), 7)]);
+    source$.push([at(step(['t1'], 30), 3)]);
     vi.advanceTimersByTime(200);
 
     expect(emitted).toEqual([
@@ -611,8 +618,8 @@ describe('createSharedStreamActionsCompressor absolute viewport', () => {
   it('stamps each path with its own steps’ version, though the store reduced none of them', () => {
     const { source$, emitted } = createHarness();
 
-    source$.next([at(streamScrollToAction({ movementX: 9, movementY: 9 }), 4)]);
-    source$.next([at(streamZoomLevelAction({ value: 0.1 }), 3)]);
+    source$.push([at(streamScrollToAction({ movementX: 9, movementY: 9 }), 4)]);
+    source$.push([at(streamZoomLevelAction({ value: 0.1 }), 3)]);
     vi.advanceTimersByTime(200);
 
     expect(emitted).toEqual([
@@ -634,7 +641,7 @@ describe('createSharedStreamActionsCompressor stream flushing', () => {
   });
 
   function createNotified() {
-    const notifier$ = new Subject<void>();
+    const notifier$ = Subject.make<void>();
     return { notifier$, ...createHarness(flushOnNotifier(notifier$)) };
   }
 
@@ -659,7 +666,7 @@ describe('createSharedStreamActionsCompressor stream flushing', () => {
     vi.advanceTimersByTime(10_000);
     expect(emitted).toEqual([]);
 
-    notifier$.next();
+    notifier$.push();
 
     expect(emitted).toEqual([
       [at(moveToTableAction({ id: 't1', x: 250, y: 115 }), 6)],
@@ -669,9 +676,9 @@ describe('createSharedStreamActionsCompressor stream flushing', () => {
   it('keeps the presence throttle on its own timer', () => {
     const { notifier$, source$, emitted } = createNotified();
 
-    source$.next([sharedMouseTrackerAction({ x: 1, y: 1 })]);
-    source$.next([sharedMouseTrackerAction({ x: 2, y: 2 })]);
-    notifier$.next();
+    source$.push([sharedMouseTrackerAction({ x: 1, y: 1 })]);
+    source$.push([sharedMouseTrackerAction({ x: 2, y: 2 })]);
+    notifier$.push();
     expect(emitted).toEqual([[sharedMouseTrackerAction({ x: 1, y: 1 })]]);
 
     vi.advanceTimersByTime(100);
@@ -684,31 +691,29 @@ describe('createSharedStreamActionsCompressor stream flushing', () => {
 
   /** Two compressors around a breaker on one notifier, as the shared store stacks them. */
   function createPipe() {
-    const notifier$ = new Subject<void>();
-    const opening$ = new Subject<void>();
+    const notifier$ = Subject.make<void>();
+    const opening$ = Subject.make<void>();
     const { store, source$ } = createHarness();
     const compressor = createSharedStreamActionsCompressor(
       flushOnNotifier(notifier$),
       () => store.state
     );
-    const piped$ = new Subject<Array<AnyAction>>();
+    const piped$ = Subject.make<Array<AnyAction>>();
     const emitted: Array<Array<AnyAction>> = [];
     piped$
-      .pipe(
-        compressor,
-        bufferCircuitBreaker(opening$, new Subject<void>()),
-        compressor
-      )
+      .through(compressor)
+      .through(bufferCircuitBreaker(opening$, Subject.make<void>()))
+      .through(compressor)
       .subscribe(actions => emitted.push(actions));
-    opening$.next();
-    source$.complete();
+    opening$.push();
+    source$.terminate(Exit.success);
 
     return {
       notifier$,
       emitted,
       reduce: (...actions: AnyAction[]) => {
         store.dispatchSync(actions);
-        piped$.next(actions);
+        piped$.push(actions);
       },
     };
   }
@@ -718,14 +723,14 @@ describe('createSharedStreamActionsCompressor stream flushing', () => {
 
     reduce({ ...at(step(['t1'], 30), 5), tags: Tag.drag });
     reduce(at(streamScrollToAction({ movementX: 5, movementY: 0 }), 6));
-    notifier$.next();
+    notifier$.push();
 
     expect(emitted).toStrictEqual([
       [at(moveToTableAction({ id: 't1', x: 230, y: 100 }), 5)],
       [at(scrollToAction({ originX: 5, originY: 0 }), 6)],
     ]);
 
-    notifier$.next();
+    notifier$.push();
     expect(emitted).toHaveLength(2);
   });
 
@@ -748,11 +753,11 @@ describe('createSharedStreamActionsCompressor stream flushing', () => {
       reduce(action);
       let ticks = 0;
       while (!emitted.length && ticks < 10) {
-        notifier$.next();
+        notifier$.push();
         ticks++;
       }
-      notifier$.next();
-      notifier$.next();
+      notifier$.push();
+      notifier$.push();
 
       expect(ticks).toBeGreaterThan(0);
       expect(ticks).toBeLessThanOrEqual(2);

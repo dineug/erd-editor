@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { setUnhandledErrorHook } from '@dineug/fx';
 import {
   AnyAction,
   createRef,
@@ -9,7 +10,6 @@ import {
   observable,
   ref,
 } from '@dineug/r-html';
-import { config as rxjsConfig } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import {
@@ -221,7 +221,7 @@ const pressKeydown = (
   code: string,
   init: KeyboardEventInit = {}
 ) => {
-  const forward = (event: Event) => app.keydown$.next(event as KeyboardEvent);
+  const forward = (event: Event) => app.keydown$.push(event as KeyboardEvent);
   target.addEventListener('keydown', forward);
   target.dispatchEvent(
     new KeyboardEvent('keydown', {
@@ -922,8 +922,7 @@ describe('Erd - drag select and grab move', () => {
 
   it('leaves the scroll alone when a drag move arrives after the canvas ref is gone', async () => {
     const errors: unknown[] = [];
-    const onUnhandledError = rxjsConfig.onUnhandledError;
-    rxjsConfig.onUnhandledError = error => errors.push(error);
+    const restoreHook = setUnhandledErrorHook(error => errors.push(error));
 
     try {
       const { root } = await setup();
@@ -936,14 +935,14 @@ describe('Erd - drag select and grab move', () => {
 
       dispatchMouse(window, 'mousemove', { clientX: 90, clientY: 90 });
       await flush();
-      // rxjs reports subscriber errors on a macrotask, so let one elapse.
+      // A subscriber's error is reported in a microtask, so let a macrotask elapse.
       await new Promise(resolve => setTimeout(resolve, 0));
 
       expect(errors).toEqual([]);
       expect(root.scrollTop).toBe(25);
       expect(root.scrollLeft).toBe(35);
     } finally {
-      rxjsConfig.onUnhandledError = onUnhandledError;
+      restoreHook();
       dispatchMouse(window, 'mouseup');
     }
   });
@@ -1296,7 +1295,7 @@ describe('Erd - diff viewer', () => {
     app.emitter.emit(openDiffViewerAction({ value: '{}' }));
     await flush(6);
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: 'stop' as any,
       event: new KeyboardEvent('keydown'),
     });

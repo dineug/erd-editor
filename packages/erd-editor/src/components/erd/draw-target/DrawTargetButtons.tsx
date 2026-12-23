@@ -1,6 +1,6 @@
 import { query } from '@dineug/erd-editor-schema';
+import { Stream } from '@dineug/fx';
 import { FC, observer, onMounted, Ref } from '@dineug/r-html';
-import { fromEvent } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { useI18n } from '@/components/localeContext';
@@ -372,20 +372,22 @@ const DrawTargetButtons: FC<DrawTargetButtonsProps> = (props, ctx) => {
 
     addUnsubscribe(
       // Captured, so the press is known before the canvas acts on it.
-      fromEvent<MouseEvent>($root, 'mousedown', { capture: true }).subscribe(
-        handlePress
-      ),
-      fromEvent<TouchEvent>($root, 'touchstart', { capture: true }).subscribe(
-        handlePress
-      ),
-      fromEvent<PointerEvent>($root, 'pointerdown', {
+      Stream.fromEvent<MouseEvent>($root, 'mousedown', {
+        capture: true,
+      }).subscribe(handlePress),
+      Stream.fromEvent<TouchEvent>($root, 'touchstart', {
+        capture: true,
+      }).subscribe(handlePress),
+      Stream.fromEvent<PointerEvent>($root, 'pointerdown', {
         capture: true,
       }).subscribe(handlePointerDown),
-      fromEvent<PointerEvent>($root, 'pointermove', {
+      Stream.fromEvent<PointerEvent>($root, 'pointermove', {
         capture: true,
       }).subscribe(handlePointerKind),
-      fromEvent<MouseEvent>($root, 'mousemove').subscribe(handlePointerMove),
-      fromEvent<MouseEvent>($root, 'mouseleave').subscribe(dropPointer),
+      Stream.fromEvent<MouseEvent>($root, 'mousemove').subscribe(
+        handlePointerMove
+      ),
+      Stream.fromEvent<MouseEvent>($root, 'mouseleave').subscribe(dropPointer),
       observer(follow),
       () => clearDrawTarget(store.state)
     );

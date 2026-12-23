@@ -1,5 +1,4 @@
 import { observable } from '@dineug/r-html';
-import { Subscription } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { useSceneSource } from '@/components/sceneSourceContext';
@@ -10,7 +9,7 @@ import {
   ScrollRange,
 } from '@/engine/modules/settings/atom.actions';
 import { useUnmounted } from '@/hooks/useUnmounted';
-import { Ctx } from '@/internal-types';
+import { Ctx, Unsubscribe } from '@/internal-types';
 import { freezeView, thawView } from '@/konva/scene/viewFreeze';
 import { getSceneTransform } from '@/konva/scene/viewport';
 import { drag$, DragMove } from '@/utils/globalEventObservable';
@@ -83,8 +82,8 @@ export function useVirtualScroll(ctx: Ctx) {
 
   let clientX = 0;
   let clientY = 0;
-  let drag: Subscription | null = null;
-  addUnsubscribe(() => drag?.unsubscribe());
+  let drag: Unsubscribe | null = null;
+  addUnsubscribe(() => drag?.());
 
   const getHorizontalTrack = (): ScrollbarTrack => {
     const { store } = app.value;
@@ -197,14 +196,15 @@ export function useVirtualScroll(ctx: Ctx) {
     freezeView(store.state, source);
 
     // A finalizer runs on the release and on an unmount mid-drag alike, where
-    // a complete handler would run on the release alone and leave the view held.
-    const subscription = drag$.subscribe(handleScroll);
-    subscription.add(() => {
-      if (drag === subscription) drag = null;
-      state.selected = null;
-      thawView(store.state, source);
-    });
-    drag = subscription;
+    // a terminate handler would run on the release alone and leave the view held.
+    const dispose = drag$
+      .finalize(() => {
+        if (drag === dispose) drag = null;
+        state.selected = null;
+        thawView(store.state, source);
+      })
+      .subscribe(handleScroll);
+    drag = dispose;
   };
 
   const onScrollLeftStart = (event: MouseEvent) => {

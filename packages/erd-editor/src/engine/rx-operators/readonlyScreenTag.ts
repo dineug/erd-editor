@@ -1,5 +1,5 @@
+import type { Stream } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Observable } from 'rxjs';
 
 import { ScreenSettingActionTypes } from '@/engine/actions';
 import {
@@ -12,6 +12,7 @@ import {
   isRemoteWrite,
   isScreenWrite,
 } from '@/engine/modules/settings/screenBaseline';
+import { safely } from '@/engine/rx-operators/safely';
 import { RootState } from '@/engine/state';
 import { attachActionsTag, attachActionTag, Tag } from '@/engine/tag';
 import { arrayHas } from '@/utils/arrayHas';
@@ -68,18 +69,12 @@ export const readonlyScreenTag = (
   getReadonly: () => boolean,
   getState: () => RootState
 ) => {
-  return (source$: Observable<Array<AnyAction>>) =>
-    new Observable<Array<AnyAction>>(subscriber =>
-      source$.subscribe({
-        next: actions => {
-          subscriber.next(
-            getReadonly()
-              ? actions.map(tagScreen)
-              : alignViewport(actions, getState())
-          );
-        },
-        error: err => subscriber.error(err),
-        complete: () => subscriber.complete(),
-      })
+  return (self: Stream<Array<AnyAction>, never, never>) =>
+    self.map(
+      safely(actions =>
+        getReadonly()
+          ? actions.map(tagScreen)
+          : alignViewport(actions, getState())
+      )
     );
 };

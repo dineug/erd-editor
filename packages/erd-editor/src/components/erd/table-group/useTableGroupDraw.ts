@@ -1,5 +1,4 @@
 import { observable, type Ref } from '@dineug/r-html';
-import { Subscription } from 'rxjs';
 
 import type { AppContext } from '@/components/appContext';
 import { addTableGroupAndRename } from '@/components/erd/table-group/tableGroupName';
@@ -13,7 +12,7 @@ import {
 import { changeDrawTableGroupAction } from '@/engine/modules/editor/atom.actions';
 import { addTableGroupAction$ } from '@/engine/modules/table-group/generator.actions';
 import { useUnmounted } from '@/hooks/useUnmounted';
-import type { Point } from '@/internal-types';
+import type { Point, Unsubscribe } from '@/internal-types';
 import type { Rect } from '@/konva/scene/metrics';
 import { getSceneTransform, toScenePoint } from '@/konva/scene/viewport';
 import {
@@ -22,6 +21,7 @@ import {
   suppressSelection,
 } from '@/utils/domEvent';
 import { drag$ } from '@/utils/globalEventObservable';
+import { onComplete } from '@/utils/subscription';
 
 export type TableGroupDrawOptions = {
   /** The editor whose store the group lands in. */
@@ -48,7 +48,7 @@ export function useTableGroupDraw({ app, root }: TableGroupDrawOptions) {
   // The box shown while the pointer travels, in the root's own pixels.
   const state = observable({ draft: null as Rect | null });
   const { addUnsubscribe } = useUnmounted();
-  let subscription: Subscription | null = null;
+  let endDrag: Unsubscribe | null = null;
 
   const pointIn = ({ x, y }: Point): Point => {
     const rect = root.value.getBoundingClientRect();
@@ -97,8 +97,8 @@ export function useTableGroupDraw({ app, root }: TableGroupDrawOptions) {
   };
 
   const stop = () => {
-    subscription?.unsubscribe();
-    subscription = null;
+    endDrag?.();
+    endDrag = null;
     state.draft = null;
   };
 
@@ -124,7 +124,11 @@ export function useTableGroupDraw({ app, root }: TableGroupDrawOptions) {
     const from = pointIn(clientPointOf(event));
     let draft: Rect | null = null;
 
-    subscription = drag$.subscribe({
+    // Before the first move, as a pan does: a native drag the press grows into
+    // would eat the release this ends on.
+    const restoreSelection = suppressSelection(editorRootOf(root.value));
+
+    endDrag = drag$.finalize(restoreSelection).subscribe({
       next: ({ event: move, x, y }) => {
         if (move.type === 'mousemove') move.preventDefault();
         if (!isArmed()) {
@@ -135,11 +139,8 @@ export function useTableGroupDraw({ app, root }: TableGroupDrawOptions) {
         draft = draftOf(from, pointIn({ x, y }));
         state.draft = draft;
       },
-      complete: () => end(from, draft),
+      terminate: onComplete(() => end(from, draft)),
     });
-    // Before the first move, as a pan does: a native drag the press grows into
-    // would eat the release this ends on.
-    subscription.add(suppressSelection(editorRootOf(root.value)));
   };
 
   addUnsubscribe(stop);

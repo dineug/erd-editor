@@ -422,7 +422,7 @@ describe('TableProperties', () => {
     it('hands the keyboard back on no other way out', async () => {
       mounted = await mountAndFlush(template(), app);
 
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.stop,
         event: new KeyboardEvent('keydown', { key: 'Escape' }),
       });
@@ -467,7 +467,7 @@ describe('TableProperties', () => {
     it('closes on the stop shortcut', async () => {
       mounted = await mountAndFlush(template(), app);
 
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.stop,
         event: new KeyboardEvent('keydown', { key: 'Escape' }),
       });
@@ -479,7 +479,7 @@ describe('TableProperties', () => {
     it('ignores every other shortcut', async () => {
       mounted = await mountAndFlush(template(), app);
 
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.selectAllTable,
         event: new KeyboardEvent('keydown'),
       });
@@ -495,7 +495,7 @@ describe('TableProperties', () => {
       mounted = null;
       await flush();
 
-      app.shortcut$.next({
+      app.shortcut$.push({
         type: KeyBindingName.stop,
         event: new KeyboardEvent('keydown', { key: 'Escape' }),
       });

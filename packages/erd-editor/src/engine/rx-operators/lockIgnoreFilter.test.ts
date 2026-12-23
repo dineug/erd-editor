@@ -1,5 +1,5 @@
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { LockSettingType } from '@/constants/schema';
@@ -10,10 +10,10 @@ const action = (type: string): AnyAction => ({ type, payload: {} });
 const { viewport, language } = LockSettingType;
 
 function run(getLockSettings: () => number) {
-  const source$ = new Subject<Array<AnyAction>>();
+  const source$ = Subject.make<Array<AnyAction>>();
   const emitted: Array<Array<AnyAction>> = [];
   source$
-    .pipe(lockIgnoreFilter(getLockSettings))
+    .through(lockIgnoreFilter(getLockSettings))
     .subscribe(actions => emitted.push(actions));
   return { source$, emitted };
 }
@@ -24,7 +24,7 @@ describe('lockIgnoreFilter', () => {
     const edit = action('table.add');
     const code = action('settings.changeLanguage');
 
-    source$.next([action('settings.scrollTo'), edit, code]);
+    source$.push([action('settings.scrollTo'), edit, code]);
 
     expect(emitted).toEqual([[edit, code]]);
   });
@@ -36,7 +36,7 @@ describe('lockIgnoreFilter', () => {
       action('settings.changeLanguage'),
     ];
 
-    source$.next(batch);
+    source$.push(batch);
 
     expect(emitted).toEqual([batch]);
   });
@@ -44,7 +44,7 @@ describe('lockIgnoreFilter', () => {
   it('emits nothing for a batch the locks empty', () => {
     const { source$, emitted } = run(() => viewport | language);
 
-    source$.next([
+    source$.push([
       action('settings.changeZoomLevel'),
       action('settings.changeLanguage'),
     ]);
@@ -59,11 +59,11 @@ describe('lockIgnoreFilter', () => {
     const view = action('settings.changeNameViewMode');
     const scroll = action('settings.scrollTo');
 
-    source$.next([view, scroll]);
+    source$.push([view, scroll]);
     locks = 63 | unlockNameViewMode;
-    source$.next([view, scroll]);
+    source$.push([view, scroll]);
     locks = unlockNameViewMode;
-    source$.next([view, scroll]);
+    source$.push([view, scroll]);
 
     expect(emitted).toEqual([[view], [view, scroll]]);
   });
@@ -73,26 +73,33 @@ describe('lockIgnoreFilter', () => {
     const { source$, emitted } = run(() => locks);
     const scroll = action('settings.scrollTo');
 
-    source$.next([scroll]);
+    source$.push([scroll]);
     locks = 0;
-    source$.next([scroll]);
+    source$.push([scroll]);
 
     expect(emitted).toEqual([[scroll]]);
   });
 
   it('forwards an error and the completion from its source', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const failure = new Error('boom');
+    const source$ = Subject.make<Array<AnyAction>>();
     const error = vi.fn();
     const complete = vi.fn();
-    source$.pipe(lockIgnoreFilter(() => 0)).subscribe({ error });
-    const failure = new Error('boom');
-    source$.error(failure);
+    source$
+      .tap(() => {
+        throw failure;
+      })
+      .through(lockIgnoreFilter(() => 0))
+      .subscribe({ terminate: error });
+    source$.push([]);
 
-    const done$ = new Subject<Array<AnyAction>>();
-    done$.pipe(lockIgnoreFilter(() => 0)).subscribe({ complete });
-    done$.complete();
+    const done$ = Subject.make<Array<AnyAction>>();
+    done$.through(lockIgnoreFilter(() => 0)).subscribe({ terminate: complete });
+    done$.terminate(Exit.success);
 
-    expect(error).toHaveBeenCalledWith(failure);
-    expect(complete).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      Exit.fail(Exit.unknownError(failure))
+    );
+    expect(complete).toHaveBeenCalledExactlyOnceWith(Exit.success);
   });
 });

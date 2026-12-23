@@ -7,15 +7,13 @@ describe('fromCopy', () => {
   it('emits the ClipboardEvent of every copy action', () => {
     const emitter = new Emitter();
     const values: ClipboardEvent[] = [];
-    const subscription = fromCopy(emitter).subscribe(event =>
-      values.push(event)
-    );
+    const dispose = fromCopy(emitter).subscribe(event => values.push(event));
 
     const first = new ClipboardEvent('copy');
     const second = new ClipboardEvent('copy');
     emitter.emit(copyAction({ event: first }));
     emitter.emit(copyAction({ event: second }));
-    subscription.unsubscribe();
+    dispose();
 
     expect(values).toEqual([first, second]);
   });
@@ -23,10 +21,10 @@ describe('fromCopy', () => {
   it('ignores actions other than copy', () => {
     const emitter = new Emitter();
     const next = vi.fn();
-    const subscription = fromCopy(emitter).subscribe(next);
+    const dispose = fromCopy(emitter).subscribe(next);
 
     emitter.emit(pasteAction({ event: new ClipboardEvent('paste') }));
-    subscription.unsubscribe();
+    dispose();
 
     expect(next).not.toHaveBeenCalled();
   });
@@ -34,9 +32,9 @@ describe('fromCopy', () => {
   it('detaches the emitter listener on unsubscribe', () => {
     const emitter = new Emitter();
     const next = vi.fn();
-    const subscription = fromCopy(emitter).subscribe(next);
+    const dispose = fromCopy(emitter).subscribe(next);
 
-    subscription.unsubscribe();
+    dispose();
     emitter.emit(copyAction({ event: new ClipboardEvent('copy') }));
 
     expect(next).not.toHaveBeenCalled();
@@ -48,8 +46,8 @@ describe('fromCopy', () => {
     const next = vi.fn();
 
     emitter.emit(copyAction({ event: new ClipboardEvent('copy') }));
-    const subscription = source$.subscribe(next);
-    subscription.unsubscribe();
+    const dispose = source$.subscribe(next);
+    dispose();
 
     expect(next).not.toHaveBeenCalled();
   });

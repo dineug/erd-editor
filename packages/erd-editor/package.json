@@ -113,13 +113,13 @@
     "graphql": "^17.0.2",
     "konva": "catalog:",
     "lucide": "^1.35.0",
-    "rxjs": "^7.8.1",
     "shiki": "^4.4.3",
     "stylis": "catalog:"
   },
   "devDependencies": {
     "@dbml/parse": "10.1.1",
     "@dineug/erd-editor-schema": "workspace:*",
+    "@dineug/fx": "workspace:*",
     "@dineug/grid": "workspace:*",
     "@dineug/r-html": "workspace:*",
     "@dineug/r-html-konva": "workspace:*",

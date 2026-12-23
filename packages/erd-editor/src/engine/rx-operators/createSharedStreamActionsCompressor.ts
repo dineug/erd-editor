@@ -1,7 +1,7 @@
 import { query } from '@dineug/erd-editor-schema';
+import type { Stream } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
 import { isNil, last } from 'es-toolkit';
-import { map, Observable, throttleTime } from 'rxjs';
 
 import {
   SharedStreamActionTypes,
@@ -168,28 +168,30 @@ export const createSharedStreamActionsCompressor =
     streamBufferOperator: StreamBufferOperator | undefined,
     getState: () => RootState
   ) =>
-  (source$: Observable<Array<AnyAction>>) =>
-    source$.pipe(
-      groupByStreamActions(
-        SharedStreamActionTypes,
-        [],
-        throttleTime(100, undefined, { leading: true, trailing: true })
-      ),
-      map(actions =>
+  (self: Stream<Array<AnyAction>, never, never>) =>
+    self
+      .through(
+        groupByStreamActions(SharedStreamActionTypes, [], presence$ =>
+          presence$.throttle(100, { leading: true, trailing: true })
+        )
+      )
+      .map(actions =>
         hasSharedStreamActionTypes(actions[0]?.type)
           ? [last(actions) as AnyAction]
           : actions
-      ),
-      groupByStreamActions(
-        StreamActionTypes,
-        [
-          ['@@move', StreamRegroupMoveActionTypes],
-          ['@@scroll', StreamRegroupScrollActionTypes],
-          ['@@color', StreamRegroupColorActionTypes],
-        ],
-        streamBufferOperator
-      ),
-      map(actions => {
+      )
+      .through(
+        groupByStreamActions(
+          StreamActionTypes,
+          [
+            ['@@move', StreamRegroupMoveActionTypes],
+            ['@@scroll', StreamRegroupScrollActionTypes],
+            ['@@color', StreamRegroupColorActionTypes],
+          ],
+          streamBufferOperator
+        )
+      )
+      .map(actions => {
         const type = actions[0]?.type;
         if (!hasStreamActionTypes(type)) {
           return actions;
@@ -209,6 +211,5 @@ export const createSharedStreamActionsCompressor =
         }
 
         return redoActions.length ? redoActions : actions;
-      }),
-      notEmptyActions
-    );
+      })
+      .through(notEmptyActions);

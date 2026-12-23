@@ -1,4 +1,4 @@
-import { Subject } from 'rxjs';
+import { Exit, Subject } from '@dineug/fx';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { createTestAppContext } from '@/__test-utils__/index';
@@ -26,12 +26,12 @@ function createState(
 
 describe('erdShortcutPerformCheck', () => {
   it('lets values through while the ERD canvas has no overlay open', () => {
-    const source$ = new Subject<string>();
+    const source$ = Subject.make<string>();
     const next = vi.fn();
 
-    source$.pipe(erdShortcutPerformCheck(createState())).subscribe(next);
-    source$.next('a');
-    source$.next('b');
+    source$.through(erdShortcutPerformCheck(createState())).subscribe(next);
+    source$.push('a');
+    source$.push('b');
 
     expect(next).toHaveBeenCalledTimes(2);
     expect(next).toHaveBeenNthCalledWith(1, 'a');
@@ -39,13 +39,13 @@ describe('erdShortcutPerformCheck', () => {
   });
 
   it('blocks values when the canvas type is not the ERD canvas', () => {
-    const source$ = new Subject<string>();
+    const source$ = Subject.make<string>();
     const next = vi.fn();
 
     source$
-      .pipe(erdShortcutPerformCheck(createState({}, CanvasType.schemaSQL)))
+      .through(erdShortcutPerformCheck(createState({}, CanvasType.schemaSQL)))
       .subscribe(next);
-    source$.next('a');
+    source$.push('a');
 
     expect(next).not.toHaveBeenCalled();
   });
@@ -59,83 +59,85 @@ describe('erdShortcutPerformCheck', () => {
     Open.exportImage,
     Open.mapColumns,
   ])('blocks values while %s is open', open => {
-    const source$ = new Subject<string>();
+    const source$ = Subject.make<string>();
     const next = vi.fn();
 
     source$
-      .pipe(erdShortcutPerformCheck(createState({ [open]: true })))
+      .through(erdShortcutPerformCheck(createState({ [open]: true })))
       .subscribe(next);
-    source$.next('a');
+    source$.push('a');
 
     expect(next).not.toHaveBeenCalled();
   });
 
   it('ignores overlays that do not gate the erd shortcuts', () => {
-    const source$ = new Subject<string>();
+    const source$ = Subject.make<string>();
     const next = vi.fn();
 
     source$
-      .pipe(erdShortcutPerformCheck(createState({ [Open.themeBuilder]: true })))
+      .through(
+        erdShortcutPerformCheck(createState({ [Open.themeBuilder]: true }))
+      )
       .subscribe(next);
-    source$.next('a');
+    source$.push('a');
 
     expect(next).toHaveBeenCalledWith('a');
   });
 
   it('re-reads the state on every emission instead of capturing it once', () => {
     const state = createState();
-    const source$ = new Subject<string>();
+    const source$ = Subject.make<string>();
     const next = vi.fn();
 
-    source$.pipe(erdShortcutPerformCheck(state)).subscribe(next);
+    source$.through(erdShortcutPerformCheck(state)).subscribe(next);
 
-    source$.next('before');
+    source$.push('before');
     state.editor.openMap[Open.search] = true;
-    source$.next('blocked');
+    source$.push('blocked');
     state.editor.openMap[Open.search] = false;
-    source$.next('after');
+    source$.push('after');
 
     expect(next.mock.calls.flat()).toEqual(['before', 'after']);
   });
 
   it('forwards errors from the source', () => {
-    const source$ = new Subject<string>();
-    const error = vi.fn();
+    const source$ = Subject.make<string, Error>();
+    const terminate = vi.fn();
     const failure = new Error('boom');
 
     source$
-      .pipe(erdShortcutPerformCheck(createState()))
-      .subscribe({ next: () => {}, error });
-    source$.error(failure);
+      .through(erdShortcutPerformCheck(createState()))
+      .subscribe({ next: () => {}, terminate });
+    source$.terminate(Exit.fail(failure));
 
-    expect(error).toHaveBeenCalledWith(failure);
+    expect(terminate).toHaveBeenCalledExactlyOnceWith(Exit.fail(failure));
   });
 
   it('forwards completion from the source', () => {
-    const source$ = new Subject<string>();
-    const complete = vi.fn();
+    const source$ = Subject.make<string>();
+    const terminate = vi.fn();
 
     source$
-      .pipe(erdShortcutPerformCheck(createState()))
-      .subscribe({ next: () => {}, complete });
-    source$.complete();
+      .through(erdShortcutPerformCheck(createState()))
+      .subscribe({ next: () => {}, terminate });
+    source$.terminate(Exit.success);
 
-    expect(complete).toHaveBeenCalledTimes(1);
+    expect(terminate).toHaveBeenCalledExactlyOnceWith(Exit.success);
   });
 
   it('works against a real store state which defaults to the ERD canvas', () => {
     const app = createTestAppContext();
-    const source$ = new Subject<number>();
+    const source$ = Subject.make<number>();
     const next = vi.fn();
 
-    source$.pipe(erdShortcutPerformCheck(app.store.state)).subscribe(next);
-    source$.next(1);
+    source$.through(erdShortcutPerformCheck(app.store.state)).subscribe(next);
+    source$.push(1);
 
     expect(app.store.state.settings.canvasType).toBe(CanvasType.ERD);
     expect(next).toHaveBeenCalledWith(1);
 
     app.store.state.editor.openMap[Open.tableProperties] = true;
-    source$.next(2);
+    source$.push(2);
 
     expect(next).toHaveBeenCalledTimes(1);
 

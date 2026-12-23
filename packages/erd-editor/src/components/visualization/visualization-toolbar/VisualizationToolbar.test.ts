@@ -140,7 +140,7 @@ const press = (el: Element | null) =>
 
 /** The stop chord, as the editor's own key handler would put it on the stream. */
 const escape = (app: AppContext) =>
-  app.shortcut$.next({
+  app.shortcut$.push({
     type: KeyBindingName.stop,
     event: new KeyboardEvent('keydown', { key: 'Escape' }),
   });

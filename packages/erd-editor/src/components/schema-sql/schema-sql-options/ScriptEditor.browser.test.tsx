@@ -102,7 +102,7 @@ async function setup(value = ''): Promise<Fixture> {
         tabindex="-1"
         style={{ width: `${COLUMN_WIDTH}px` }}
         on:keydown={(event: KeyboardEvent) =>
-          current.value.keydown$.next(event)
+          current.value.keydown$.push(event)
         }
       >
         {state.shown ? (
@@ -382,10 +382,9 @@ describe('ScriptEditor on a real keyboard', () => {
       .textarea()
       .addEventListener('keydown', event => pressed.push(event));
     fixture.root.addEventListener('keydown', event => reached.push(event));
-    const subscription = fixture.app.shortcut$.subscribe(({ type }) =>
-      chords.push(type)
+    teardowns.push(
+      fixture.app.shortcut$.subscribe(({ type }) => chords.push(type))
     );
-    teardowns.push(() => subscription.unsubscribe());
     return { pressed, reached, chords };
   }
 

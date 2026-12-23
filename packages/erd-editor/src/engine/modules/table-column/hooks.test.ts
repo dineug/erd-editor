@@ -1,11 +1,12 @@
 import { query } from '@dineug/erd-editor-schema';
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { createTestAppContext } from '@/__test-utils__';
 import { ColumnOption, ColumnUIKey } from '@/constants/schema';
 import { Clock } from '@/engine/clock';
+import { HookStore } from '@/engine/hooks';
 import {
   initialLoadJsonAction,
   loadJsonAction,
@@ -57,10 +58,12 @@ function setup(): Runner {
     toWidth: text => text.length * 10,
     clock: new Clock(),
   });
-  const subjects = hooks.map(() => new Subject<AnyAction>());
+  const subjects = hooks.map(() => Subject.make<AnyAction>());
   const reads = hooks.map(() => vi.fn(() => store.state));
   const subscriptions = hooks.map(([, effect], index) =>
-    effect(subjects[index], reads[index], store.context)
+    effect(subjects[index])
+      .provide(HookStore, { getState: reads[index], context: store.context })
+      .subscribe()
   );
   const patterns = hooks.map(([pattern]) => pattern.map(String));
 
@@ -68,7 +71,7 @@ function setup(): Runner {
     for (const action of actions) {
       patterns.forEach((types, index) => {
         if (types.includes(action.type)) {
-          subjects[index].next(action);
+          subjects[index].push(action);
         }
       });
     }
@@ -76,11 +79,11 @@ function setup(): Runner {
 
   const runner: Runner = {
     store,
-    send: (index, action) => subjects[index].next(action),
+    send: (index, action) => subjects[index].push(action),
     runs: index => reads[index].mock.calls.length,
     destroy: () => {
-      subscriptions.forEach(subscription => subscription.unsubscribe());
-      subjects.forEach(subject => subject.complete());
+      subscriptions.forEach(dispose => dispose());
+      subjects.forEach(subject => subject.terminate(Exit.success));
       unsubscribe();
       store.destroy();
     },

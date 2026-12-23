@@ -1,7 +1,7 @@
 /** @jsxHost konva */
 
+import { Stream } from '@dineug/fx';
 import { FC, observable, onMounted, Ref } from '@dineug/r-html';
-import { fromEvent, Subscription } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { useSceneInteraction } from '@/components/sceneInteractionContext';
@@ -10,8 +10,10 @@ import { useThemeContext } from '@/components/themeContext';
 import { dragSelectRectAction } from '@/engine/modules/editor/atom.actions';
 import { dragSelectAction$ } from '@/engine/modules/editor/generator.actions';
 import { useUnmounted } from '@/hooks/useUnmounted';
+import type { Unsubscribe } from '@/internal-types';
 import { getSceneTransform, toScenePoint } from '@/konva/scene/viewport';
 import { mouseup$ } from '@/utils/globalEventObservable';
+import { joinDispose } from '@/utils/subscription';
 
 const STROKE_WIDTH = 1;
 const BACKGROUND_OPACITY = 0.3;
@@ -42,7 +44,7 @@ const DragSelect: FC<DragSelectProps> = (props, ctx) => {
   });
   const { addUnsubscribe } = useUnmounted();
 
-  let subscription: Subscription | null = null;
+  let stopListening: Unsubscribe | null = null;
 
   /**
    * editor.dragSelect goes to peers verbatim and is drawn on their document
@@ -55,8 +57,8 @@ const DragSelect: FC<DragSelectProps> = (props, ctx) => {
   };
 
   const stop = () => {
-    subscription?.unsubscribe();
-    subscription = null;
+    stopListening?.();
+    stopListening = null;
     state.active = false;
     state.width = 0;
     state.height = 0;
@@ -68,17 +70,16 @@ const DragSelect: FC<DragSelectProps> = (props, ctx) => {
     const $root = props.root.value;
     if (!$root) return;
 
-    subscription?.unsubscribe();
+    stopListening?.();
     state.active = true;
     state.left = startX;
     state.top = startY;
     state.width = 0;
     state.height = 0;
 
-    subscription = new Subscription();
-    subscription.add(mouseup$.subscribe(stop));
-    subscription.add(
-      fromEvent<MouseEvent>($root, 'mousemove').subscribe(event => {
+    stopListening = joinDispose(
+      mouseup$.subscribe(stop),
+      Stream.fromEvent<MouseEvent>($root, 'mousemove').subscribe(event => {
         // A scene turned read mid drag selects nothing more, as an entity drag
         // ends there, so a reader holds no selection but what a jump leaves.
         if (interaction() === 'read') {
@@ -140,8 +141,8 @@ const DragSelect: FC<DragSelectProps> = (props, ctx) => {
         },
       }),
       () => {
-        subscription?.unsubscribe();
-        subscription = null;
+        stopListening?.();
+        stopListening = null;
         clearRect();
       }
     );

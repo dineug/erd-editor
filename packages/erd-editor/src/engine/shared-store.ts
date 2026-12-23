@@ -1,8 +1,8 @@
 import { isSettingLocked, type LWW } from '@dineug/erd-editor-schema';
+import { Exit, Stream, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
 import { pick } from 'es-toolkit';
 import { isEmpty } from 'es-toolkit/compat';
-import { filter, map, merge, Observable, Subject, Subscription } from 'rxjs';
 
 import { CanvasType, LockSettingType } from '@/constants/schema';
 import {
@@ -38,6 +38,7 @@ import {
   actionsFilter,
   bufferCircuitBreaker,
   ignoreTagFilter,
+  notEmptyActions,
 } from '@/engine/rx-operators';
 import { createSharedStreamActionsCompressor } from '@/engine/rx-operators/createSharedStreamActionsCompressor';
 import {
@@ -135,9 +136,10 @@ const CODE_SETTINGS = Object.keys(CodeSettingLocks) as CodeSetting[];
  * none made under the lock, which an editor built before that rule would apply.
  */
 const shareCodeSettings =
-  (getLockSettings: () => number) => (source$: Observable<Array<AnyAction>>) =>
-    source$.pipe(
-      map(actions => {
+  (getLockSettings: () => number) =>
+  (self: Stream<Array<AnyAction>, never, never>) =>
+    self
+      .map(actions => {
         const lockSettings = getLockSettings();
         return actions.flatMap(action => {
           const lock = Reflect.get(CodeSettingLockActionTypes, action.type);
@@ -150,9 +152,8 @@ const shareCodeSettings =
           }
           return [{ ...action, payload: { ...action.payload, shared: true } }];
         });
-      }),
-      filter(actions => actions.length > 0)
-    );
+      })
+      .through(notEmptyActions);
 
 /**
  * The reader's screen as a rejoin keeping it reads it before the load: the
@@ -267,13 +268,14 @@ export function createSharedStore(
   const manualStreamFlush = internal?.manualStreamFlush ?? false;
   const editorId = store.state.editor.id;
   const sharedMeta = { editorId };
-  const subscriptionSet = new Set<Subscription>();
-  const observerSubscriptionSet = new Set<Subscription>();
-  const observer$ = new Subject<Array<AnyAction>>();
-  const internal$ = new Subject<Array<AnyAction>>();
-  const openingNotifier$ = new Subject<void>();
-  const closingNotifier$ = new Subject<void>();
-  const flush$ = new Subject<void>();
+  const subscriptionSet = new Set<Unsubscribe>();
+  const observerSubscriptionSet = new Set<Unsubscribe>();
+  const observer$ = Subject.make<Array<AnyAction>>();
+  const internal$ = Subject.make<Array<AnyAction>>();
+  const openingNotifier$ = Subject.make<void>();
+  const closingNotifier$ = Subject.make<void>();
+  const flush$ = Subject.make<void>();
+  const reduced$ = Stream.fromCallback<Array<AnyAction>>(store.subscribe);
   const compressor = createSharedStreamActionsCompressor(
     manualStreamFlush ? flushOnNotifier(flush$) : quietPeriodOrNotifier(flush$),
     () => store.state
@@ -284,47 +286,40 @@ export function createSharedStore(
   let firstSubscribe = true;
 
   subscriptionSet.add(
-    merge(
-      new Observable<Array<AnyAction>>(subscriber =>
-        store.subscribe(actions => subscriber.next(actions))
-      ),
-      internal$
-    )
-      .pipe(
-        actionsFilter(SharedActionTypes),
-        ignoreTagFilter([Tag.shared, Tag.screen]),
-        shareCodeSettings(() => store.state.settings.lockSettings),
-        // A readonly editor sends no change, while presence and the registers
-        // pass. Ahead of the compressors, so a drag they hold from before the
-        // switch still leaves.
-        readonlyIgnoreFilter(getReadonly, [], ChangeActionTypes),
-        compressor,
-        bufferCircuitBreaker(openingNotifier$, closingNotifier$),
-        compressor,
-        map(actions =>
-          attachActionsTag(
-            Tag.shared,
-            actions.map(action => {
-              const newAction = {
-                ...action,
-                meta: Object.assign({}, action.meta ?? {}, {
-                  ...sharedMeta,
-                  nickname: config?.getNickname?.(),
-                }),
-              };
+    Stream.merge(reduced$, internal$)
+      .through(actionsFilter(SharedActionTypes))
+      .through(ignoreTagFilter([Tag.shared, Tag.screen]))
+      .through(shareCodeSettings(() => store.state.settings.lockSettings))
+      // A readonly editor sends no change, while presence and the registers
+      // pass. Ahead of the compressors, so a drag they hold from before the
+      // switch still leaves.
+      .through(readonlyIgnoreFilter(getReadonly, [], ChangeActionTypes))
+      .through(compressor)
+      .through(bufferCircuitBreaker(openingNotifier$, closingNotifier$))
+      .through(compressor)
+      .map(actions =>
+        attachActionsTag(
+          Tag.shared,
+          actions.map(action => {
+            const newAction = {
+              ...action,
+              meta: Object.assign({}, action.meta ?? {}, {
+                ...sharedMeta,
+                nickname: config?.getNickname?.(),
+              }),
+            };
 
-              return hasSharedFollowingActionTypes(action.type)
-                ? attachActionTag(Tag.following, newAction)
-                : newAction;
-            })
-          )
+            return hasSharedFollowingActionTypes(action.type)
+              ? attachActionTag(Tag.following, newAction)
+              : newAction;
+          })
         )
       )
-      .subscribe(actions => observer$.next(actions))
+      .subscribe(actions => observer$.push(actions))
   );
 
   const requestLWW = () => {
-    internal$.next([
+    internal$.push([
       {
         ...getLWWAction(),
         version: store.context.clock.getVersion(),
@@ -335,15 +330,11 @@ export function createSharedStore(
   // A load that opens a document drops the registers, so once this store has
   // asked its peers for theirs it asks again, and they answer as to a joiner.
   subscriptionSet.add(
-    new Observable<Array<AnyAction>>(subscriber =>
-      store.subscribe(actions => subscriber.next(actions))
-    )
-      .pipe(
-        filter(
-          actions =>
-            !firstSubscribe &&
-            actions.some(({ type }) => type === initialLoadJsonAction.type)
-        )
+    reduced$
+      .filter(
+        actions =>
+          !firstSubscribe &&
+          actions.some(({ type }) => type === initialLoadJsonAction.type)
       )
       .subscribe(requestLWW)
   );
@@ -351,15 +342,15 @@ export function createSharedStore(
   const halfOpenNotify = () => {
     const isSubscribe = 0 < observerSubscriptionSet.size;
     if (isConnection && isSubscribe) {
-      openingNotifier$.next();
+      openingNotifier$.push();
     } else {
-      closingNotifier$.next();
+      closingNotifier$.push();
     }
   };
 
   const flushStreamBuffers = () => {
     for (let tick = 0; tick < FLUSH_TICKS; tick++) {
-      flush$.next();
+      flush$.push();
     }
   };
 
@@ -377,7 +368,7 @@ export function createSharedStore(
 
     if (isGetLWWAction && !isEmpty(lww)) {
       flushStreamBuffers();
-      internal$.next([
+      internal$.push([
         {
           ...mergeLWWAction({ lww }),
           version: store.context.clock.getVersion(),
@@ -441,8 +432,8 @@ export function createSharedStore(
   };
 
   const subscribe = (fn: (value: AnyAction[]) => void) => {
-    const subscription = observer$.subscribe(actions => fn(actions));
-    observerSubscriptionSet.add(subscription);
+    const unsubscribe = observer$.subscribe(fn);
+    observerSubscriptionSet.add(unsubscribe);
     halfOpenNotify();
 
     if (firstSubscribe) {
@@ -451,8 +442,8 @@ export function createSharedStore(
     }
 
     return () => {
-      subscription.unsubscribe();
-      observerSubscriptionSet.delete(subscription);
+      unsubscribe();
+      observerSubscriptionSet.delete(unsubscribe);
       halfOpenNotify();
     };
   };
@@ -478,14 +469,14 @@ export function createSharedStore(
   };
 
   const destroy = () => {
-    Array.from(subscriptionSet).forEach(sub => sub.unsubscribe());
-    Array.from(observerSubscriptionSet).forEach(sub => sub.unsubscribe());
+    Array.from(subscriptionSet).forEach(unsubscribe => unsubscribe());
+    Array.from(observerSubscriptionSet).forEach(unsubscribe => unsubscribe());
     subscriptionSet.clear();
     observerSubscriptionSet.clear();
-    observer$.complete();
-    openingNotifier$.complete();
-    closingNotifier$.complete();
-    flush$.complete();
+    observer$.terminate(Exit.success);
+    openingNotifier$.terminate(Exit.success);
+    closingNotifier$.terminate(Exit.success);
+    flush$.terminate(Exit.success);
   };
 
   return Object.freeze({

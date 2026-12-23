@@ -366,7 +366,7 @@ async function chooseNameView(mounted: Mounted, title: string) {
 
 /** One keyboard chord, as the editor's own key handler would put it on the stream. */
 const chord = (app: AppContext, type: KeyBindingName) =>
-  app.shortcut$.next({
+  app.shortcut$.push({
     type,
     event: new KeyboardEvent('keydown', { key: 'x' }),
   });
@@ -745,7 +745,7 @@ describe('the Flow mode of the visualization tab', () => {
     await enterFlow(mounted);
     expect(hoisted.requests).toHaveLength(1);
 
-    app.shortcut$.next({
+    app.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown', { key: 'Escape' }),
     });

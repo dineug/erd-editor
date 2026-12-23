@@ -1,6 +1,5 @@
 import { query } from '@dineug/erd-editor-schema';
 import { observable, type Ref } from '@dineug/r-html';
-import { type Subscription, takeUntil, tap } from 'rxjs';
 
 import type { AppContext } from '@/components/appContext';
 import { type SceneHit, sceneHit } from '@/components/erd/hitTest';
@@ -9,12 +8,14 @@ import { CLICK_DRAG_MIN_MOVE } from '@/constants/layout';
 import { unselectAllAction$ } from '@/engine/modules/editor/generator.actions';
 import { streamScrollToAction } from '@/engine/modules/settings/atom.actions';
 import type { RootState } from '@/engine/state';
+import type { Unsubscribe } from '@/internal-types';
 import {
   isMainButtonPress,
   isMouseEvent,
   suppressSelection,
 } from '@/utils/domEvent';
 import { type DragMove, move$, moveEnd$ } from '@/utils/globalEventObservable';
+import { onComplete } from '@/utils/subscription';
 
 export type ViewPressOptions = {
   /** The view's own app, whose store a press pans and whose editor id it lights in. */
@@ -78,7 +79,7 @@ export function createViewPress({
   let pinned: string[] = [];
   let hovered: string[] = [];
   let hoveredTableId: string | null = null;
-  let pan: Subscription | null = null;
+  let pan: Unsubscribe | null = null;
 
   const light = () => {
     setRelationshipHighlights(app.store.state.editor.id, [
@@ -129,7 +130,7 @@ export function createViewPress({
   };
 
   const endPan = () => {
-    pan?.unsubscribe();
+    pan?.();
     pan = null;
     state.panning = false;
   };
@@ -157,29 +158,31 @@ export function createViewPress({
     let lifted = false;
 
     endPan();
-    const until$ = moveEnd$.pipe(
-      tap(({ type }) => {
-        lifted = type === 'touchend';
-      })
-    );
-    const subscription = move$.pipe(takeUntil(until$)).subscribe({
-      next: ({ event: move, movementX, movementY }: DragMove) => {
-        move.type === 'mousemove' && move.preventDefault();
-        if (movementX === 0 && movementY === 0) return;
-
-        travel += Math.abs(movementX) + Math.abs(movementY);
-        if (!pans) return;
-        if (travel >= CLICK_DRAG_MIN_MOVE) state.panning = true;
-        app.store.dispatch(streamScrollToAction({ movementX, movementY }));
-      },
-      complete: () => {
-        state.panning = false;
-        if (travel < CLICK_DRAG_MIN_MOVE && (pans || lifted)) handleStill(hit);
-      },
+    const until$ = moveEnd$.tap(({ type }) => {
+      lifted = type === 'touchend';
     });
+    const restoreSelection = suppressSelection(root.value);
 
-    subscription.add(suppressSelection(root.value));
-    pan = subscription;
+    pan = move$
+      .takeUntil(until$)
+      .finalize(restoreSelection)
+      .subscribe({
+        next: ({ event: move, movementX, movementY }: DragMove) => {
+          move.type === 'mousemove' && move.preventDefault();
+          if (movementX === 0 && movementY === 0) return;
+
+          travel += Math.abs(movementX) + Math.abs(movementY);
+          if (!pans) return;
+          if (travel >= CLICK_DRAG_MIN_MOVE) state.panning = true;
+          app.store.dispatch(streamScrollToAction({ movementX, movementY }));
+        },
+        terminate: onComplete(() => {
+          state.panning = false;
+          if (travel < CLICK_DRAG_MIN_MOVE && (pans || lifted)) {
+            handleStill(hit);
+          }
+        }),
+      });
   };
 
   return {

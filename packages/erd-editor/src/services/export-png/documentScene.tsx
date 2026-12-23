@@ -58,7 +58,7 @@ export type DocumentScene = {
 
 /**
  * Long enough for the load hooks to run. Table widths and connector routes are
- * recomputed off a throttleTime(5) on the load action, so a render before that
+ * recomputed off a 5 ms throttle on the load action, so a render before that
  * window closes would draw the document as it was written rather than as it is.
  */
 const SETTLE_MS = 32;

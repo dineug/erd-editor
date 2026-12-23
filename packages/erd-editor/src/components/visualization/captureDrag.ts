@@ -1,11 +1,13 @@
 import type { KonvaEventObject } from 'konva/lib/Node';
-import type { Subscription } from 'rxjs';
 
 import { drag$, type DragMove } from '@/utils/globalEventObservable';
+import { onComplete } from '@/utils/subscription';
 
 export type CapturedDragObserver = {
   next: (move: DragMove) => void;
   complete: () => void;
+  /** Runs once the drag is over however it ended, after complete. */
+  finalize?: () => void;
 };
 
 /**
@@ -15,18 +17,18 @@ export type CapturedDragObserver = {
  */
 export function captureDrag(
   event: KonvaEventObject<Event>,
-  { next, complete }: CapturedDragObserver
-): Subscription {
+  { next, complete, finalize = () => {} }: CapturedDragObserver
+): void {
   const { target, pointerId } = event;
   target.setPointerCapture(pointerId);
 
-  return drag$.subscribe({
+  drag$.finalize(finalize).subscribe({
     next,
-    complete: () => {
+    terminate: onComplete(() => {
       // Konva lets go only on a lift over its own stage, and every stage on
       // the page shares what it holds, so a lift anywhere else is released here.
       target.hasPointerCapture(pointerId) && target.releaseCapture(pointerId);
       complete();
-    },
+    }),
   });
 }

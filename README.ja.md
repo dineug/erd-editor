@@ -140,7 +140,7 @@ document.body.appendChild(editor);
 pnpm ワークスペースです。[`@dineug/erd-editor`](./packages/erd-editor)、[`@dineug/erd-editor-mcp`](./packages/mcp-server)、[`@dineug/erd-editor-yjs`](./packages/erd-editor-yjs) は npm に公開され、3 つのプラグインはそれぞれのストアで配布され、`app` は erd-editor.io で、残りはそれらのビルドが取り込む非公開のライブラリーです。
 
 <details>
-<summary>全 21 パッケージ</summary>
+<summary>全 22 パッケージ</summary>
 
 | フォルダー | npm 名 | 説明 |
 | --- | --- | --- |
@@ -148,6 +148,7 @@ pnpm ワークスペースです。[`@dineug/erd-editor`](./packages/erd-editor)
 | [`erd-editor-yjs`](./packages/erd-editor-yjs) | `@dineug/erd-editor-yjs` | 公開中の Yjs バインディング。`<erd-editor>` やヘッドレスの peer store を `Y.Doc` を通じて同期させる |
 | [`erd-editor-schema`](./packages/erd-editor-schema) | `@dineug/erd-editor-schema` | v2/v3 ドキュメントスキーマ、パース、シリアライザー、クエリ、LWW 演算子 |
 | [`schema-sql-parser`](./packages/schema-sql-parser) | `@dineug/schema-sql-parser` | SQL インポートに使う寛容な DDL パーサー |
+| [`fx`](./packages/fx) | `@dineug/fx` | エディターが使うリアクティブランタイム。ストリームと依存性注入 |
 | [`uuid`](./packages/uuid) | `@dineug/uuid` | UUIDv7 と Uuid25 エンコーディング。エディターが発行する id |
 | [`r-html`](./packages/r-html) | `@dineug/r-html` | エディターの基盤となるタグ付きテンプレートのレンダリングフレームワークとストア |
 | [`vite-plugin-r-html`](./packages/vite-plugin-r-html) | `@dineug/vite-plugin-r-html` | JSX → タグ付きテンプレート、および HMR 境界 |

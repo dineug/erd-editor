@@ -2,6 +2,7 @@ import type { KonvaEventObject } from 'konva/lib/Node';
 
 import { captureDrag } from '@/components/visualization/captureDrag';
 import type { VisualizationState } from '@/components/visualization/visualizationView';
+import type { Unsubscribe } from '@/internal-types';
 import {
   isMiddleButtonPress,
   isMultiTouch,
@@ -9,6 +10,7 @@ import {
 } from '@/utils/domEvent';
 import type { DragMove } from '@/utils/globalEventObservable';
 import { CURSOR_GRABBING, holdStageCursor } from '@/utils/stageCursor';
+import { joinDispose } from '@/utils/subscription';
 
 /**
  * Pans the graph view with the pointer, in stage px, from a press on the
@@ -31,19 +33,22 @@ export function captureGraphPan(
   };
 
   state.drag = true;
-  const pan = captureDrag(event, {
+  const releases: Unsubscribe[] = [];
+
+  // The middle button pans from a dot as well, so the press and its lift are
+  // the pan's alone: the browser starts no autoscroll and pastes nothing.
+  if (isMiddleButtonPress(event.evt)) {
+    event.evt.preventDefault();
+    releases.push(preventMiddleLift());
+    const container = event.target.getStage()?.container();
+    if (container) releases.push(holdStageCursor(container, CURSOR_GRABBING));
+  }
+
+  captureDrag(event, {
     next: handleMove,
     complete: () => {
       state.drag = false;
     },
+    finalize: joinDispose(...releases),
   });
-
-  // The middle button pans from a dot as well, so the press and its lift are
-  // the pan's alone: the browser starts no autoscroll and pastes nothing.
-  if (!isMiddleButtonPress(event.evt)) return;
-
-  event.evt.preventDefault();
-  pan.add(preventMiddleLift());
-  const container = event.target.getStage()?.container();
-  if (container) pan.add(holdStageCursor(container, CURSOR_GRABBING));
 }

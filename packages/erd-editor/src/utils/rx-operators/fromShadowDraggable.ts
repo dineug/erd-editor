@@ -1,24 +1,19 @@
-import {
-  debounceTime,
-  fromEvent,
-  map,
-  merge,
-  takeUntil,
-  throttleTime,
-} from 'rxjs';
+import { Stream } from '@dineug/fx';
 
 export const fromShadowDraggable = <R>(
   elements: HTMLElement[],
   prepare: (el: HTMLElement) => R
 ) =>
-  merge(
+  Stream.merge(
     ...elements.map(el =>
-      fromEvent<DragEvent>(el, 'dragover').pipe(
-        throttleTime(300),
-        map(() => prepare(el))
-      )
+      Stream.fromEvent<DragEvent>(el, 'dragover')
+        .throttle(300)
+        .map(() => prepare(el))
     )
-  ).pipe(
-    debounceTime(50),
-    takeUntil(merge(...elements.map(el => fromEvent<DragEvent>(el, 'dragend'))))
-  );
+  )
+    .debounce(50)
+    .takeUntil(
+      Stream.merge(
+        ...elements.map(el => Stream.fromEvent<DragEvent>(el, 'dragend'))
+      )
+    );

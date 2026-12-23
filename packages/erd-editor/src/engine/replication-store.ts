@@ -1,7 +1,7 @@
 import { toDocumentJson, toJson } from '@dineug/erd-editor-schema';
+import { Stream, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
 import { omit } from 'es-toolkit';
-import { debounceTime, map, Observable, Subject, Subscription } from 'rxjs';
 
 import {
   batchVersion,
@@ -69,7 +69,7 @@ export type ReplicationStore = {
 export function createReplicationStore(
   context: InjectEngineContext
 ): ReplicationStore {
-  const subscriptionSet = new Set<Subscription>();
+  const subscriptionSet = new Set<Unsubscribe>();
   // Every step of a drag or a pan a replica takes is another store's.
   const engineContext: ReplicaEngineContext = {
     ...createEngineContext({ ...context, routes: false }),
@@ -83,10 +83,10 @@ export function createReplicationStore(
   // the viewport is reported empty before anything can be reduced against it.
   store.dispatchSync(changeViewportAction({ width: 0, height: 0 }));
   const hooks = createHooks(store);
-  const dispatch$ = new Subject<Array<AnyAction>>();
-  const change$ = new Observable<Array<AnyAction>>(subscriber =>
-    store.subscribe(actions => subscriber.next(actions))
-  ).pipe(actionsFilter(ReplicaChangeActionTypes), debounceTime(200));
+  const dispatch$ = Subject.make<Array<AnyAction>>();
+  const change$ = Stream.fromCallback<Array<AnyAction>>(store.subscribe)
+    .through(actionsFilter(ReplicaChangeActionTypes))
+    .debounce(200);
   const observers = new Set<Partial<ListenerRecord>>();
   // What a change is measured against: the value the last one handed out, or
   // after a load the value the first change action finds, not a join's registers
@@ -120,7 +120,7 @@ export function createReplicationStore(
   };
 
   const dispatchSync = (actions: Array<AnyAction> | AnyAction) => {
-    dispatch$.next([actions].flat());
+    dispatch$.push([actions].flat());
   };
 
   const dispatch = (actions: Array<AnyAction> | AnyAction) => {
@@ -128,7 +128,7 @@ export function createReplicationStore(
   };
 
   const destroy = () => {
-    Array.from(subscriptionSet).forEach(sub => sub.unsubscribe());
+    Array.from(subscriptionSet).forEach(unsubscribe => unsubscribe());
     subscriptionSet.clear();
     observers.clear();
     store.destroy();
@@ -146,10 +146,8 @@ export function createReplicationStore(
 
   subscriptionSet.add(change$.subscribe(handleChange)).add(
     dispatch$
-      .pipe(
-        actionsFilter(ReplicaActionTypes),
-        map(actions => actions.map(action => omit(action, ['tags'])))
-      )
+      .through(actionsFilter(ReplicaActionTypes))
+      .map(actions => actions.map(action => omit(action, ['tags'])))
       .subscribe(actions => {
         if (actions.some(({ type }) => isReplicaChange(type))) {
           baseline ??= toDocumentJson(store.state);

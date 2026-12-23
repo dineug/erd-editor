@@ -318,7 +318,7 @@ describe('DiffViewer', () => {
   it('closes when the stop shortcut fires on the origin app', async () => {
     const { originApp, onClose } = await mountDiffViewer();
 
-    originApp.shortcut$.next({
+    originApp.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown', { key: 'Escape' }),
     });
@@ -330,7 +330,7 @@ describe('DiffViewer', () => {
   it('ignores shortcuts other than stop', async () => {
     const { originApp, onClose } = await mountDiffViewer();
 
-    originApp.shortcut$.next({
+    originApp.shortcut$.push({
       type: KeyBindingName.zoomIn,
       event: new KeyboardEvent('keydown', { key: '+' }),
     });
@@ -345,7 +345,7 @@ describe('DiffViewer', () => {
     mounted!.unmount();
     mounted = null;
 
-    originApp.shortcut$.next({
+    originApp.shortcut$.push({
       type: KeyBindingName.stop,
       event: new KeyboardEvent('keydown', { key: 'Escape' }),
     });

@@ -20,6 +20,7 @@ import { onPrevent } from '@/utils/domEvent';
 import { FlipAnimation } from '@/utils/flipAnimation';
 import { fromShadowDraggable } from '@/utils/rx-operators/fromShadowDraggable';
 import { toOrderName } from '@/utils/schema-sql/utils';
+import { onComplete } from '@/utils/subscription';
 
 import * as styles from './IndexesColumn.styles';
 
@@ -88,10 +89,10 @@ const IndexesColumn: FC<IndexesColumnProps> = (props, ctx) => {
       next: targetId => {
         handleMove(id, targetId);
       },
-      complete: () => {
+      terminate: onComplete(() => {
         $target.classList.remove('dragging');
         elements.forEach(el => el.classList.remove('none-hover'));
-      },
+      }),
     });
   };
 

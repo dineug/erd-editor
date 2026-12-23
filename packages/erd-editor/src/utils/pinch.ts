@@ -1,10 +1,11 @@
+import { Stream } from '@dineug/fx';
 import { clamp } from 'es-toolkit';
-import { fromEvent, Subscription, takeUntil } from 'rxjs';
 
-import { Point } from '@/internal-types';
+import { Point, Unsubscribe } from '@/internal-types';
 import { isMultiTouch } from '@/utils/domEvent';
 import { moveEnd$, touchmove$ } from '@/utils/globalEventObservable';
 import { isMod } from '@/utils/keyboard-shortcut';
+import { joinDispose } from '@/utils/subscription';
 
 /**
  * Where a ctrl wheel stops reading as a pinch and starts reading as a notch. A
@@ -99,10 +100,11 @@ export function createPinch(
   start: PinchStart,
   { interactive = () => true }: PinchOptions = {}
 ) {
-  let touch: Subscription | null = null;
+  // The dispose of the two finger pinch going on, null once it has ended.
+  let touch: Unsubscribe | null = null;
   let gestureStep: ((pinch: Pinch) => void) | null = null;
 
-  const touching = () => touch !== null && !touch.closed;
+  const touching = () => touch !== null;
 
   // A gesture carrying no point pinches about the middle of the box.
   const pointIn = (event: GestureEvent): Point => {
@@ -125,16 +127,21 @@ export function createPinch(
     const from = spreadOf((event as TouchEvent).touches, rect);
     const step = from && from.distance > 0 ? start(from.center) : null;
 
-    touch?.unsubscribe();
+    touch?.();
     gestureStep = null;
     if (!from || !step) return true;
 
-    touch = touchmove$.pipe(takeUntil(moveEnd$)).subscribe(move => {
-      const to = spreadOf(move.touches, rect);
-      if (!to) return;
+    touch = touchmove$
+      .takeUntil(moveEnd$)
+      .finalize(() => {
+        touch = null;
+      })
+      .subscribe(move => {
+        const to = spreadOf(move.touches, rect);
+        if (!to) return;
 
-      step({ scale: to.distance / from.distance, center: to.center });
-    });
+        step({ scale: to.distance / from.distance, center: to.center });
+      });
 
     return true;
   };
@@ -163,19 +170,20 @@ export function createPinch(
   };
 
   /** Listens for the gestures on the box; the teardown ends a pinch still going too. */
-  const listen = (): Subscription => {
+  const listen = (): Unsubscribe => {
     const $box = box();
-    const gesture$ = (type: string) => fromEvent<GestureEvent>($box, type);
-    const subscription = new Subscription(() => {
-      touch?.unsubscribe();
-      gestureStep = null;
-    });
+    const gesture$ = (type: string) =>
+      Stream.fromEvent<GestureEvent>($box, type);
 
-    subscription.add(gesture$('gesturestart').subscribe(handleGesturestart));
-    subscription.add(gesture$('gesturechange').subscribe(handleGesturechange));
-    subscription.add(gesture$('gestureend').subscribe(handleGestureend));
-
-    return subscription;
+    return joinDispose(
+      () => {
+        touch?.();
+        gestureStep = null;
+      },
+      gesture$('gesturestart').subscribe(handleGesturestart),
+      gesture$('gesturechange').subscribe(handleGesturechange),
+      gesture$('gestureend').subscribe(handleGestureend)
+    );
   };
 
   return { handleTouchstart, listen };

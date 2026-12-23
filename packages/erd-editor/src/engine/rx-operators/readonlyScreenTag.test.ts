@@ -1,5 +1,5 @@
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import {
@@ -33,10 +33,10 @@ const stateOf = (screenBaseline: ScreenBaseline | null = null) =>
   }) as unknown as RootState;
 
 function pipe(getReadonly: () => boolean, getState = () => stateOf()) {
-  const source$ = new Subject<Array<AnyAction>>();
+  const source$ = Subject.make<Array<AnyAction>>();
   const emitted: Array<Array<AnyAction>> = [];
   source$
-    .pipe(readonlyScreenTag(getReadonly, getState))
+    .through(readonlyScreenTag(getReadonly, getState))
     .subscribe(actions => emitted.push(actions));
   return { source$, emitted };
 }
@@ -63,7 +63,7 @@ describe('readonlyScreenTag', () => {
       const { source$, emitted } = pipe(() => true);
       const original = action(type, { value: 1 }, { version: 7, tags: 0 });
 
-      source$.next([original]);
+      source$.push([original]);
 
       expect(emitted).toEqual([
         [{ type, payload: { value: 1 }, version: 7, tags: Tag.screen }],
@@ -75,7 +75,7 @@ describe('readonlyScreenTag', () => {
   it('adds the tag to one already there', () => {
     const { source$, emitted } = pipe(() => true);
 
-    source$.next([action('settings.changeLanguage', {}, { tags: Tag.drag })]);
+    source$.push([action('settings.changeLanguage', {}, { tags: Tag.drag })]);
 
     expect(emitted[0][0].tags).toBe(Tag.drag | Tag.screen);
   });
@@ -92,7 +92,7 @@ describe('readonlyScreenTag', () => {
       }
     );
 
-    source$.next([shared, following, both]);
+    source$.push([shared, following, both]);
 
     expect(emitted[0][0]).toBe(shared);
     expect(emitted[0][1]).toBe(following);
@@ -109,7 +109,7 @@ describe('readonlyScreenTag', () => {
       action('editor.select'),
     ];
 
-    source$.next(others);
+    source$.push(others);
 
     others.forEach((original, index) => {
       expect(emitted[0][index]).toBe(original);
@@ -123,7 +123,7 @@ describe('readonlyScreenTag', () => {
     );
     const batch = VIEWPORT_TYPES.map(type => action(type));
 
-    source$.next(batch);
+    source$.push(batch);
 
     expect(emitted[0]).toBe(batch);
   });
@@ -139,7 +139,7 @@ describe('readonlyScreenTag', () => {
       const write = action(type, { value: 0.1 }, { version: 4 });
       const second = action('settings.scrollTo', {}, { version: 4 });
 
-      source$.next([before, write, second]);
+      source$.push([before, write, second]);
 
       expect(emitted[0]).toEqual([
         before,
@@ -174,7 +174,7 @@ describe('readonlyScreenTag', () => {
       action('settings.changeLanguage'),
     ];
 
-    source$.next(batch);
+    source$.push(batch);
 
     expect(emitted[0]).toBe(batch);
   });
@@ -186,9 +186,9 @@ describe('readonlyScreenTag', () => {
       () => stateOf(HELD_VIEWPORT)
     );
 
-    source$.next([action('settings.streamScrollTo')]);
+    source$.push([action('settings.streamScrollTo')]);
     readonly = false;
-    source$.next([action('settings.changeLanguage')]);
+    source$.push([action('settings.changeLanguage')]);
 
     expect(emitted[0]).toEqual([
       action('settings.streamScrollTo', {}, { tags: Tag.screen }),
@@ -209,11 +209,11 @@ describe('readonlyScreenTag', () => {
     ];
     const snapshot = structuredClone(batch);
 
-    source$.next(batch);
-    source$.next(batch);
+    source$.push(batch);
+    source$.push(batch);
     readonly = false;
-    source$.next(batch);
-    source$.next(batch);
+    source$.push(batch);
+    source$.push(batch);
 
     expect(emitted[0]).toEqual(emitted[1]);
     expect(emitted[2]).toEqual(emitted[3]);
@@ -222,15 +222,15 @@ describe('readonlyScreenTag', () => {
   });
 
   it('runs once per subscriber over a cold chain and both see the same result', () => {
-    const source$ = new Subject<Array<AnyAction>>();
+    const source$ = Subject.make<Array<AnyAction>>();
     const getState = vi.fn(() => stateOf(HELD_VIEWPORT));
-    const tagged$ = source$.pipe(readonlyScreenTag(() => false, getState));
+    const tagged$ = source$.through(readonlyScreenTag(() => false, getState));
     const first: Array<Array<AnyAction>> = [];
     const second: Array<Array<AnyAction>> = [];
     tagged$.subscribe(actions => first.push(actions));
     tagged$.subscribe(actions => second.push(actions));
 
-    source$.next([action('settings.streamZoomLevel', { value: 0.1 })]);
+    source$.push([action('settings.streamZoomLevel', { value: 0.1 })]);
 
     expect(getState).toHaveBeenCalledTimes(2);
     expect(first).toEqual(second);
@@ -242,21 +242,27 @@ describe('readonlyScreenTag', () => {
   });
 
   it('propagates errors and completion', () => {
-    const error$ = new Subject<Array<AnyAction>>();
+    const error$ = Subject.make<Array<AnyAction>>();
+    const err = new Error('boom');
     const onError = vi.fn();
     error$
-      .pipe(readonlyScreenTag(() => true, stateOf))
-      .subscribe({ error: onError });
-    const err = new Error('boom');
-    error$.error(err);
-    expect(onError).toHaveBeenCalledWith(err);
+      .tap(() => {
+        throw err;
+      })
+      .through(readonlyScreenTag(() => true, stateOf))
+      .subscribe({ terminate: onError });
 
-    const complete$ = new Subject<Array<AnyAction>>();
+    error$.push([]);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      Exit.fail(Exit.unknownError(err))
+    );
+
+    const complete$ = Subject.make<Array<AnyAction>>();
     const onComplete = vi.fn();
     complete$
-      .pipe(readonlyScreenTag(() => true, stateOf))
-      .subscribe({ complete: onComplete });
-    complete$.complete();
-    expect(onComplete).toHaveBeenCalledTimes(1);
+      .through(readonlyScreenTag(() => true, stateOf))
+      .subscribe({ terminate: onComplete });
+    complete$.terminate(Exit.success);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(Exit.success);
   });
 });

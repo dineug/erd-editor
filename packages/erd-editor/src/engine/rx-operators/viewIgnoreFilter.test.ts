@@ -1,5 +1,5 @@
+import { Exit, Subject } from '@dineug/fx';
 import { AnyAction } from '@dineug/r-html';
-import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import {
@@ -22,10 +22,10 @@ const action = (type: string, tags?: number): AnyAction => ({
 const openView = () => createSceneView(ViewKind.flow, ['t1']);
 
 function pipe(getActiveView: () => SceneView | null, passTags?: number[]) {
-  const source$ = new Subject<Array<AnyAction>>();
+  const source$ = Subject.make<Array<AnyAction>>();
   const emitted: Array<Array<AnyAction>> = [];
   source$
-    .pipe(viewIgnoreFilter(getActiveView, passTags))
+    .through(viewIgnoreFilter(getActiveView, passTags))
     .subscribe(actions => emitted.push(actions));
   return { source$, emitted };
 }
@@ -93,7 +93,7 @@ describe('viewIgnoreFilter', () => {
     const { source$, emitted } = pipe(() => null);
     const batch = [action('table.add'), action('editor.select')];
 
-    source$.next(batch);
+    source$.push(batch);
 
     expect(emitted).toEqual([batch]);
     expect(emitted[0]).toBe(batch);
@@ -106,7 +106,7 @@ describe('viewIgnoreFilter', () => {
     const canvasType = action('settings.changeCanvasType');
     const viewScroll = action('editor.viewScrollTo');
 
-    source$.next([
+    source$.push([
       action('table.add'),
       select,
       action('column.changeName'),
@@ -127,7 +127,7 @@ describe('viewIgnoreFilter', () => {
       action('tableGroup.changeZIndex'),
     ];
 
-    source$.next([action('table.move'), ...raises]);
+    source$.push([action('table.move'), ...raises]);
 
     expect(emitted).toEqual([raises]);
   });
@@ -137,7 +137,7 @@ describe('viewIgnoreFilter', () => {
     const load = action('editor.loadJson');
     const clear = action('editor.clear');
 
-    source$.next([action('table.add'), load, clear]);
+    source$.push([action('table.add'), load, clear]);
 
     expect(emitted).toEqual([[load, clear]]);
   });
@@ -145,7 +145,7 @@ describe('viewIgnoreFilter', () => {
   it('does not emit when a view removes every action', () => {
     const { source$, emitted } = pipe(openView);
 
-    source$.next([action('table.add'), action('memo.add')]);
+    source$.push([action('table.add'), action('memo.add')]);
 
     expect(emitted).toEqual([]);
   });
@@ -157,7 +157,7 @@ describe('viewIgnoreFilter', () => {
     const localOnly = action('table.add', Tag.following);
     const untagged = action('table.add');
 
-    source$.next([shared, sharedAndFollowing, localOnly, untagged]);
+    source$.push([shared, sharedAndFollowing, localOnly, untagged]);
 
     expect(emitted).toEqual([[shared, sharedAndFollowing]]);
   });
@@ -165,7 +165,7 @@ describe('viewIgnoreFilter', () => {
   it('drops a shared edit when no pass tag is given, as the history side does', () => {
     const { source$, emitted } = pipe(openView);
 
-    source$.next([action('table.add', Tag.shared)]);
+    source$.push([action('table.add', Tag.shared)]);
 
     expect(emitted).toEqual([]);
   });
@@ -174,29 +174,37 @@ describe('viewIgnoreFilter', () => {
     let view: SceneView | null = null;
     const { source$, emitted } = pipe(() => view);
 
-    source$.next([action('table.add')]);
+    source$.push([action('table.add')]);
     view = openView();
-    source$.next([action('table.add')]);
+    source$.push([action('table.add')]);
     view = null;
-    source$.next([action('table.add')]);
+    source$.push([action('table.add')]);
 
     expect(emitted).toEqual([[action('table.add')], [action('table.add')]]);
   });
 
   it('propagates errors and completion', () => {
-    const error$ = new Subject<Array<AnyAction>>();
-    const onError = vi.fn();
-    error$.pipe(viewIgnoreFilter(openView)).subscribe({ error: onError });
+    const error$ = Subject.make<Array<AnyAction>>();
     const err = new Error('boom');
-    error$.error(err);
-    expect(onError).toHaveBeenCalledWith(err);
+    const onError = vi.fn();
+    error$
+      .tap(() => {
+        throw err;
+      })
+      .through(viewIgnoreFilter(openView))
+      .subscribe({ terminate: onError });
 
-    const complete$ = new Subject<Array<AnyAction>>();
+    error$.push([]);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      Exit.fail(Exit.unknownError(err))
+    );
+
+    const complete$ = Subject.make<Array<AnyAction>>();
     const onComplete = vi.fn();
     complete$
-      .pipe(viewIgnoreFilter(openView))
-      .subscribe({ complete: onComplete });
-    complete$.complete();
-    expect(onComplete).toHaveBeenCalledTimes(1);
+      .through(viewIgnoreFilter(openView))
+      .subscribe({ terminate: onComplete });
+    complete$.terminate(Exit.success);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(Exit.success);
   });
 });

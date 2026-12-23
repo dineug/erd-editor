@@ -114,7 +114,7 @@ const selectedIndex = () =>
   rows().findIndex(row => row.classList.contains('selected'));
 
 const shortcut = async (type: KeyBindingName) => {
-  app.shortcut$.next({ type, event: new KeyboardEvent('keydown') });
+  app.shortcut$.push({ type, event: new KeyboardEvent('keydown') });
   await flush();
 };
 

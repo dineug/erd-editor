@@ -46,7 +46,7 @@ const ContextMenuItem: FC<ContextMenuItemProps> = (props, ctx) => {
 
     const parentId = $div.value.parentElement?.dataset.id;
     if (parentId) {
-      root.value.change$.next({ parentId, id });
+      root.value.change$.push({ parentId, id });
     }
   };
 

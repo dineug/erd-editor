@@ -8,7 +8,6 @@ import {
   watch,
 } from '@dineug/r-html';
 import type { Node as KonvaNode } from 'konva/lib/Node';
-import type { Subscription } from 'rxjs';
 
 import { useAppContext } from '@/components/appContext';
 import { mixColor } from '@/components/erd/canvas/mixColor';
@@ -83,7 +82,7 @@ import {
   toggleColumnValueAction$,
 } from '@/engine/modules/table-column/generator.actions';
 import { useUnmounted } from '@/hooks/useUnmounted';
-import type { Column } from '@/internal-types';
+import type { Column, Unsubscribe } from '@/internal-types';
 import type { Theme } from '@/themes/tokens';
 import { bHas } from '@/utils/bit';
 import { tableRowHeight } from '@/utils/calcTable';
@@ -101,6 +100,7 @@ import {
 import type { GeometrySource } from '@/utils/draw-relationship/geometrySource';
 import { drag$ } from '@/utils/globalEventObservable';
 import { isMod } from '@/utils/keyboard-shortcut';
+import { onComplete } from '@/utils/subscription';
 
 export type ColumnProps = {
   column: Column;
@@ -289,11 +289,11 @@ const Column: FC<ColumnProps> = (props, ctx) => {
   const doubleClick = createDoubleClickGuard();
   const handleCursor = createSceneCursorScope();
 
-  let dragSubscription: Subscription | null = null;
+  let stopDrag: Unsubscribe | null = null;
 
   const endDrag = () => {
-    dragSubscription?.unsubscribe();
-    dragSubscription = null;
+    stopDrag?.();
+    stopDrag = null;
   };
 
   /** The handle the pointer is on, which a leave has to start from. */
@@ -337,19 +337,19 @@ const Column: FC<ColumnProps> = (props, ctx) => {
     endDrag();
     let started = false;
 
-    const subscription = drag$.subscribe({
+    const dispose = drag$.subscribe({
       next: () => {
         if (started) return;
         started = true;
         props.onDragstart?.(props.column.id, event);
       },
-      complete: () => {
-        if (dragSubscription === subscription) dragSubscription = null;
+      terminate: onComplete(() => {
+        if (stopDrag === dispose) stopDrag = null;
         started && props.onDragend?.();
-      },
+      }),
     });
 
-    dragSubscription = subscription;
+    stopDrag = dispose;
   };
 
   /** Whether the press under way found a relationship draw, which it closes or starts. */
